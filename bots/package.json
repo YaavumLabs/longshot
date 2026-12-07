@@ -6,6 +6,7 @@
   "scripts": {
     "check": "node scripts/check.cjs",
     "admin": "node src/admin.cjs",
+    "ops": "node src/ops.cjs",
     "keeper": "node src/keeper.cjs",
     "vault": "node src/vault.cjs",
     "ladder": "node src/ladder.cjs",
