@@ -91,3 +91,5 @@ jobs:
           export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
           cargo build-sbf --tools-version "$SBF_TOOLS_VERSION" --manifest-path programs/longshot/Cargo.toml
           ls -l target/deploy/longshot.so
+      - name: LiteSVM integration tests (real pm-AMM program)
+        run: cargo test -p longshot-litesvm -- --nocapture --test-threads=1
