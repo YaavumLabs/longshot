@@ -1,5 +1,5 @@
 {
-  "address": "J4c3MYA67LGbC5W4nYn4ppGENS2MoFqjRQt4PxRzAPWG",
+  "address": "FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja",
   "metadata": {
     "name": "longshot",
     "version": "0.1.0",
@@ -694,7 +694,7 @@
         },
         {
           "name": "program",
-          "address": "J4c3MYA67LGbC5W4nYn4ppGENS2MoFqjRQt4PxRzAPWG"
+          "address": "FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja"
         },
         {
           "name": "program_data"
