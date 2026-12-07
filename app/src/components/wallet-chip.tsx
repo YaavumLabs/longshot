@@ -34,13 +34,14 @@ export function WalletChip() {
   }
 
   const dot =
-    w.status === "ready" ? "bg-long" : w.status === "error" ? "bg-short" : "bg-accent live-dot";
+    w.fund?.funded === false ? "bg-accent" : w.status === "ready" ? "bg-long" : w.status === "error" ? "bg-short" : "bg-accent live-dot";
 
   return (
     <details ref={menuRef} className="relative">
       <summary className="flex cursor-pointer items-center gap-2 rounded-md border border-line bg-panel px-2.5 py-1.5 text-sm hover:border-line-strong">
         <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />
         <span className="num text-ink">{shortAddr(address)}</span>
+        {w.fund?.funded === false && <span className="text-xs text-accent">{w.fund.status === 429 ? "Faucet busy" : "Funding failed"}</span>}
         <span className="hidden text-faint sm:inline">|</span>
         <span className="num hidden text-dim sm:inline">
           {w.balances ? fmtNum(w.balances.usdc) : "—"} <span className="text-faint">mUSDC</span>
@@ -49,7 +50,7 @@ export function WalletChip() {
           {w.balances ? fmtNum(w.balances.sol, 3) : "—"} <span className="text-faint">SOL</span>
         </span>
       </summary>
-      <div className="absolute right-0 mt-2 w-72 rounded-lg border border-line-strong bg-panel p-3 shadow-2xl shadow-black/60">
+      <div className="absolute right-0 z-40 mt-2 max-h-[75dvh] w-72 overflow-auto rounded-lg border border-line-strong bg-panel p-3 shadow-2xl shadow-black/60">
         <div className="mb-3 flex items-start justify-between gap-2">
           <div>
             <div className="text-[11px] uppercase tracking-wider text-faint">Burner wallet · devnet</div>
@@ -60,7 +61,16 @@ export function WalletChip() {
           <Stat label="mUSDC" value={w.balances ? fmtNum(w.balances.usdc) : "—"} />
           <Stat label="SOL" value={w.balances ? fmtNum(w.balances.sol, 4) : "—"} />
         </div>
-        {w.status === "funding" && <p className="mb-2 text-xs text-accent">Funding from the pm-AMM faucet…</p>}
+        <button type="button" disabled={w.status === "funding" || w.status === "loading"} onClick={() => w.requestFunds()}
+          className="mb-2 w-full rounded-md border border-accent/40 bg-accent-deep/50 py-2 text-sm font-medium text-accent disabled:opacity-60">
+          {w.status === "funding" ? "Funding…" : "Get test funds"}
+        </button>
+        <div role="status" className="mb-2 text-xs text-dim">
+          {w.fund?.funded ? "Funded. Test funds received." : w.fund?.funded === false && (
+            w.fund.status === 429 ? `Faucet busy. Try again ${w.fund.retryAfterSecs ? `in ${Math.ceil(w.fund.retryAfterSecs / 60)} min` : "later"}.` :
+            `Funding failed. ${w.fund.reason}`
+          )}
+        </div>
         {w.error && <p className="mb-2 text-xs text-short">{w.error}</p>}
         <div className="grid gap-1.5">
           <MenuButton onClick={() => copy(address, "Address copied")}>Copy address</MenuButton>

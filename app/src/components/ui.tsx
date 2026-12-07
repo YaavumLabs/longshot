@@ -1,5 +1,5 @@
 "use client";
-import type { ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useNow } from "@/hooks/use-now";
 
 /** "LIVE · 12s ago" indicator for polled data. */
@@ -53,11 +53,13 @@ export function Row({
   label,
   value,
   hint,
+  tooltip,
   tone,
 }: {
   label: ReactNode;
   value: ReactNode;
   hint?: ReactNode;
+  tooltip?: string;
   tone?: "long" | "short" | "accent" | "dim";
 }) {
   const color =
@@ -65,7 +67,7 @@ export function Row({
   return (
     <div className="flex items-baseline justify-between gap-3 py-1">
       <span className="text-xs text-dim">
-        {label}
+        {tooltip ? <Help label={label} text={tooltip} /> : label}
         {hint && <span className="ml-1 text-faint">{hint}</span>}
       </span>
       <span className={`num text-right text-sm ${color}`}>{value}</span>
@@ -81,4 +83,16 @@ export function Notice({ children, tone = "accent" }: { children: ReactNode; ton
         ? "border-line bg-panel-2 text-dim"
         : "border-accent/30 bg-accent-deep/40 text-accent";
   return <div className={`rounded-md border px-3 py-2 text-xs leading-relaxed ${cls}`}>{children}</div>;
+}
+
+function Help({ label, text }: { label: ReactNode; text: string }) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  return <span className="relative inline-block">
+    <button type="button" className="cursor-help underline decoration-dotted underline-offset-4"
+      aria-describedby={open ? id : undefined} onFocus={() => setOpen(true)} onBlur={() => setOpen(false)}
+      onClick={() => setOpen(true)} onPointerEnter={() => setOpen(true)} onPointerLeave={() => setOpen(false)}
+      onKeyDown={e => { if (e.key === "Escape") setOpen(false); }}>{label}</button>
+    {open && <span role="tooltip" id={id} className="absolute bottom-full left-0 z-10 mb-1 w-48 rounded border border-line-strong bg-panel-2 p-2 text-xs text-ink shadow-lg">{text}</span>}
+  </span>;
 }

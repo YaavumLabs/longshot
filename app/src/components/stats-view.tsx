@@ -26,7 +26,7 @@ export function StatsView() {
     <div className="flex flex-col gap-5">
       {!STATS_URL && (
         <Notice tone="dim">
-          Live stats are not wired up yet (NEXT_PUBLIC_STATS_URL is empty). Cards show “—” until the bots publish them.
+          Protocol stats will appear after the first devnet report.
         </Notice>
       )}
       {stats.error && <Notice tone="short">Could not load stats: {stats.error}</Notice>}

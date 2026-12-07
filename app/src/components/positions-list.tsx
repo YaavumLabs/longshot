@@ -5,7 +5,8 @@ import { POSITIONS_POLL_MS } from "@/config/env";
 import { usePolling } from "@/hooks/use-polling";
 import { closePosition, fetchPositions, settlePosition, type PerpMarket, type Position } from "@/lib/longshot/client";
 import { markPosition, minUsdcOutForClose } from "@/lib/longshot/math";
-import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtSignedUsdc, fmtUsdc } from "@/lib/format";
+import NumberFlow from "@number-flow/react";
+import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtUsdc } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { Notice, Panel } from "./ui";
 import { useWallet } from "./wallet-provider";
@@ -106,7 +107,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                   </Cell>
                   <Cell label={mk?.closeOut != null ? "PnL (if closed now)" : "Marked PnL"}>
                     <span className={up ? "text-long" : "text-short"}>
-                      {mk ? `${fmtSignedUsdc(mk.pnl)} (${fmtSignedPct(mk.pnlPct)})` : "—"}
+                      {mk ? <><NumberFlow value={mk.pnl / 1_000_000} locales="en-US" format={{ minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }} /> ({fmtSignedPct(mk.pnlPct)})</> : "—"}
                     </span>
                   </Cell>
                   <Cell label="Health (TWAP)">{mk ? (state?.expired || state?.resolved ? "Ended" : mk.liquidatable ? "Below maintenance" : "Meets maintenance") : "—"}</Cell>

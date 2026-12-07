@@ -4,7 +4,7 @@ import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { decodeName, solscanAccountUrl } from "@pm-amm/sdk";
 import { POLL_MS } from "@/config/env";
-import { findListedMarket } from "@/config/markets";
+import { findListedMarket, parseStrike } from "@/config/markets";
 import { useLongshotStatus } from "@/hooks/use-longshot-status";
 import { useMarkets } from "@/hooks/use-markets";
 import { useNow } from "@/hooks/use-now";
@@ -15,6 +15,10 @@ import { fmtNum, fmtPct, fmtTimeLeft, fmtUsdc, shortAddr } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { addSample, usePriceSamples } from "@/lib/price-samples";
 import { PositionsList } from "./positions-list";
+import { Probability } from "./probability";
+import { SolChart } from "./sol-chart";
+import { fairProbability } from "@/lib/fair";
+import { usePhoenix } from "@/hooks/use-phoenix";
 import { PriceChart } from "./price-chart";
 import { TradeTicket, type TicketPrefill } from "./trade-ticket";
 import { LiveBadge, Notice, Panel, Row } from "./ui";
@@ -103,6 +107,11 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
 
   const name = market ? decodeName(market.name) : null;
   const title = listed?.label ?? name ?? shortAddr(pm);
+  const parsed = listed?.strike ? listed : parseStrike(name ?? title);
+  const strike = parsed.direction === "above" ? parsed.strike : null;
+  const feed = usePhoenix(strike !== null);
+  const expiry = market?.endTs.toNumber();
+  const fair = !state?.resolved ? fairProbability(feed.latest, strike, feed.vol, now, expiry) : null;
   const notFound = !markets.loading && markets.data && market === null;
 
   return (
@@ -127,15 +136,19 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
               {!listed && <span className="text-accent">not in the listed set</span>}
             </div>
           </div>
-          <div className="flex items-end gap-6">
-            <BigStat label="YES" value={state ? fmtPct(state.price) : "—"} tone="long" />
-            <BigStat label="NO" value={state ? fmtPct(1 - state.price) : "—"} tone="short" />
-            <BigStat
-              label={state?.resolved ? "Resolved" : "Ends in"}
-              value={state ? (state.resolved ? (state.winner?.toUpperCase() ?? "—") : fmtTimeLeft(state.secondsLeft)) : "—"}
-            />
-          </div>
         </div>
+      </div>
+      <div aria-label="Market statistics" className="flex overflow-x-auto rounded-lg border border-line bg-panel py-3">
+        <BigStat label="YES" value={<Probability value={state?.price} />} tone="long" />
+        <BigStat label="NO" value={<Probability value={state ? 1 - state.price : null} />} tone="short" />
+        {perp && <BigStat label="Mark · TWAP" value={<Probability value={perp.twap} />} />}
+        {strike !== null && <BigStat label="Fair value" value={<Probability value={fair} />} />}
+        <BigStat label={state?.resolved ? "Resolved" : "Time left"} value={state?.resolved ? state.winner?.toUpperCase() : fmtTimeLeft(state?.secondsLeft)} />
+        {perp && marketSnapshot && <>
+          <BigStat label="Long OI · mUSDC" value={fmtUsdc(perp.longNotional)} />
+          <BigStat label="Short OI · mUSDC" value={fmtUsdc(perp.shortNotional)} />
+          <BigStat label="Pool · mUSDC" value={fmtUsdc(marketSnapshot.liquidity)} />
+        </>}
       </div>
 
       {notFound && <Notice tone="short">No pm-AMM market at this address on devnet.</Notice>}
@@ -146,10 +159,23 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
       )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Panel title="YES price" right={<LiveBadge updatedAt={markets.updatedAt} error={markets.error} />}>
+        <div className="lg:col-start-2 lg:row-start-1 lg:sticky lg:top-20 lg:self-start">
+          <TradeTicket
+            pmMarket={pubkey}
+            market={market}
+            now={now}
+            snapshot={snapshot.data}
+            band={band}
+            unavailable={listingReason ?? markets.error ?? (notFound ? "No pm-AMM market at this address." : null)}
+            prefill={prefill}
+            onLiquidationLevel={onLiquidationLevel}
+            onOpened={onOpened}
+          />
+        </div>
+        <div className="flex min-w-0 flex-col gap-5 lg:col-start-1 lg:row-start-1">
+          <Panel title={strike !== null ? "SOL / USD · Phoenix" : "YES price"} right={<LiveBadge updatedAt={strike !== null ? feed.updatedAt : markets.updatedAt} error={strike !== null ? feed.error : markets.error} />}>
             <div className="p-4">
-              <PriceChart samples={samples} price={state?.price ?? null} liqProb={liq.p} liqTone={liq.side} />
+              {strike !== null ? <SolChart candles={feed.data} strike={strike} expiry={expiry} fair={fair} price={state?.price} error={feed.error} /> : <PriceChart samples={samples} price={state?.price ?? null} liqProb={liq.p} liqTone={liq.side} />}
             </div>
           </Panel>
 
@@ -190,29 +216,17 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
           <PositionsList perp={perp} market={market} now={now} mm={band?.mm} listingReason={listingReason} nonce={nonce} />
         </div>
 
-        <div className="lg:sticky lg:top-20 lg:self-start">
-          <TradeTicket
-            pmMarket={pubkey}
-            market={market}
-            now={now}
-            snapshot={snapshot.data}
-            band={band}
-            unavailable={listingReason ?? markets.error ?? (notFound ? "No pm-AMM market at this address." : null)}
-            prefill={prefill}
-            onLiquidationLevel={onLiquidationLevel}
-            onOpened={onOpened}
-          />
-        </div>
+
       </div>
     </div>
   );
 }
 
-function BigStat({ label, value, tone }: { label: string; value: string; tone?: "long" | "short" }) {
+function BigStat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: "long" | "short" }) {
   return (
-    <div className="text-right">
+    <div className="min-w-max flex-1 border-r border-line px-3 last:border-r-0 lg:px-4">
       <div className="text-[10px] uppercase tracking-wider text-faint">{label}</div>
-      <div className={`num text-xl font-semibold sm:text-2xl ${tone === "long" ? "text-long" : tone === "short" ? "text-short" : "text-ink"}`}>
+      <div className={`num text-base font-semibold sm:text-lg ${tone === "long" ? "text-long" : tone === "short" ? "text-short" : "text-ink"}`}>
         {value}
       </div>
     </div>

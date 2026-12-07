@@ -9,14 +9,15 @@
  *
  * See burner.ts for the DEVNET-ONLY caveat.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Connection, Keypair } from "@solana/web3.js";
 import type { PmAmmClient } from "@pm-amm/sdk";
 import {
   DEVNET,
   type Balances,
   createBurnerClient,
-  ensureFunded,
+  fundBurner,
+  type FundResult,
   exportBurner,
   getBalances,
   importBurner,
@@ -49,44 +50,61 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
     [connection, keypair],
   );
 
-  // Fund on first load (and whenever the wallet changes), if it is low.
+  const active = useRef<Keypair | null>(null);
+  const pending = useRef<Keypair | null>(null);
+  const [fund, setFund] = useState<FundResult | null>(null);
+
+  const refresh = useCallback(async () => {
+    if (!keypair || active.current !== keypair) return;
+    try {
+      const next = await getBalances(connection, keypair.publicKey);
+      if (active.current !== keypair) return;
+      setBalances(next);
+      setError(null);
+      setStatus("ready");
+      return next;
+    } catch {
+      if (active.current !== keypair) return;
+      setBalances(null);
+      setError("Could not read devnet balances. Refresh to retry.");
+      setStatus("error");
+    }
+  }, [connection, keypair]);
+
+  const requestFunds = useCallback(async (automatic = false) => {
+    if (!keypair || active.current !== keypair || pending.current === keypair) return;
+    const key = `longshot:faucet:${keypair.publicKey.toBase58()}`;
+    if (automatic && Date.now() - Number(localStorage.getItem(key)) < 600_000) return;
+    localStorage.setItem(key, String(Date.now()));
+    pending.current = keypair;
+    setFund(null);
+    setStatus("funding");
+    try {
+      const result = await fundBurner(connection, keypair.publicKey);
+      if (active.current !== keypair) return;
+      setFund(result);
+      await refresh();
+    } finally {
+      if (pending.current === keypair) pending.current = null;
+    }
+  }, [connection, keypair, refresh]);
+
   useEffect(() => {
     if (!keypair) return;
+    active.current = keypair;
     let cancelled = false;
-    setStatus("funding");
-    ensureFunded(connection, keypair.publicKey).then(({ balances, fund }) => {
-      if (cancelled) return;
-      setBalances(balances);
-      const empty = balances.sol === 0 || balances.usdc === 0;
-      if (fund && !fund.funded && empty) {
-        setError(fund.reason);
-        setStatus("error");
-      } else {
-        setError(null);
-        setStatus("ready");
-      }
-    }).catch((e) => {
-      if (cancelled) return;
-      setError(e instanceof Error ? e.message : String(e));
-      setStatus("error");
+    setFund(null);
+    setBalances(null);
+    setError(null);
+    setStatus("loading");
+    refresh().then(next => {
+      if (!cancelled && next?.sol === 0 && next.usdc === 0) void requestFunds(true);
     });
     return () => {
       cancelled = true;
+      active.current = null;
     };
-  }, [connection, keypair]);
-
-  /** Re-read balances (call after a trade). */
-  const refresh = useCallback(async () => {
-    if (!keypair) return;
-    try {
-      setBalances(await getBalances(connection, keypair.publicKey));
-      setError(null);
-      setStatus("ready");
-    } catch (e) {
-      setBalances(null);
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [connection, keypair]);
+  }, [keypair, refresh, requestFunds]);
 
   // Keypair.publicKey is a getter that returns a NEW PublicKey on every access:
   // returning it raw would re-run every effect that depends on it on every
@@ -101,6 +119,8 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
     status,
     error,
     refresh,
+    fund,
+    requestFunds,
     /** Base58 secret, e.g. for a "copy my wallet" button. */
     exportKey: () => exportBurner(storageKey),
     /** Switch to an exported wallet (e.g. the same user on another device). */

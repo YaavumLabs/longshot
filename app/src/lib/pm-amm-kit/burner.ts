@@ -22,7 +22,7 @@ import {
   VersionedTransaction,
 } from "@solana/web3.js";
 import { AnchorProvider } from "@anchor-lang/core";
-import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import { getAssociatedTokenAddressSync, unpackAccount } from "@solana/spl-token";
 import { PmAmmClient } from "@pm-amm/sdk";
 import bs58 from "bs58";
 
@@ -79,19 +79,14 @@ export interface Balances {
 
 export async function getBalances(connection: Connection, owner: PublicKey): Promise<Balances> {
   const ata = getAssociatedTokenAddressSync(DEVNET.usdcMint, owner);
-  const [lamports, usdc] = await Promise.all([
-    connection.getBalance(owner),
-    connection
-      .getTokenAccountBalance(ata)
-      .then((b) => Number(b.value.uiAmount ?? 0))
-      .catch(() => 0), // no token account yet
-  ]);
-  return { sol: lamports / LAMPORTS_PER_SOL, usdc };
+  const [native, token] = await connection.getMultipleAccountsInfo([owner, ata]);
+  const usdc = token ? Number(unpackAccount(ata, token).amount) / 1_000_000 : 0;
+  return { sol: (native?.lamports ?? 0) / LAMPORTS_PER_SOL, usdc };
 }
 
 export type FundResult =
   | { funded: true; signature: string; usdc: number; sol: number }
-  | { funded: false; reason: string; retryAfterSecs?: number };
+  | { funded: false; reason: string; status?: number; retryAfterSecs?: number };
 
 /**
  * Ask the faucet for mUSDC (+ devnet SOL for fees) as a "player" wallet.
@@ -105,10 +100,10 @@ export async function fundBurner(connection: Connection, owner: PublicKey): Prom
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ wallet: owner.toBase58(), role: "player" }),
     });
-    const body = await res.json();
+    const body = await res.json().catch(() => ({}));
     if (!res.ok) {
       const retry = Number(res.headers.get("Retry-After")) || undefined;
-      return { funded: false, reason: body.error ?? `faucet ${res.status}`, retryAfterSecs: retry };
+      return { funded: false, status: res.status, reason: body.error ?? `faucet ${res.status}`, retryAfterSecs: retry };
     }
     await connection.confirmTransaction(body.signature, "confirmed");
     return { funded: true, signature: body.signature, usdc: body.amount, sol: body.sol ?? 0 };

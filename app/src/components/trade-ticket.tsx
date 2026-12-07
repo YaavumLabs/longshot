@@ -134,6 +134,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
 
   return (
     <section className="rounded-xl border border-line bg-panel">
+      <h2 className="border-b border-line px-4 py-3 text-sm font-semibold">Order ticket</h2>
       <div className="grid grid-cols-2 gap-1 border-b border-line p-1.5">
         <SideButton active={side === "long"} tone="long" onClick={() => setSide("long")}>
           Long <span className="text-[11px] opacity-70">· buys YES</span>
@@ -155,7 +156,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
               className="num text-[11px] text-faint hover:text-dim"
               onClick={() => balance !== null && setCollateralStr(String(Math.floor(balance * 100) / 100))}
             >
-              Balance {balance !== null ? fmtUsdc(balance * 1_000_000) : "—"}
+              Available {balance !== null ? fmtUsdc(balance * 1_000_000) : "—"} mUSDC
             </button>
           </div>
           <div className="flex items-center rounded-md border border-line-strong bg-bg focus-within:border-dim">
@@ -211,12 +212,47 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
               background: `linear-gradient(to right, var(--color-${tone}) ${((leverage - MIN_LEVERAGE) / (MAX_LEVERAGE - MIN_LEVERAGE)) * 100}%, var(--color-line-strong) 0)`,
             }}
           />
-          <div className="num mt-1 flex justify-between text-[10px] text-faint">
+          <div className="num mt-2 flex gap-1.5 text-xs">
             {levTicks.map((l) => (
-              <span key={l}>{l}x</span>
+              <button key={l} type="button" aria-pressed={l === leverage} onClick={() => setLeverage(l)}
+                className={`flex-1 rounded border py-1.5 ${leverage === l ? "border-dim bg-panel-2 text-ink" : "border-line text-dim hover:border-dim"}`}>{l}x</button>
             ))}
           </div>
         </div>
+
+        <button
+          type="button"
+          disabled={Boolean(blocker) || submitting}
+          onClick={submit}
+          className={`w-full rounded-md px-4 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${
+            side === "long"
+                ? "bg-long text-bg hover:brightness-110"
+                : "bg-short text-bg hover:brightness-110"
+          }`}
+        >
+          {submitting
+            ? "Opening…"
+            : q
+              ? `${side === "long" ? "Long" : "Short"} ${q.leverage}x · ${fmtUsdc(q.collateral)} mUSDC`
+              : side === "long"
+                ? "Long"
+                : "Short"}
+        </button>
+        {blocker && !submitting && <p className="-mt-2 text-center text-[11px] leading-snug text-faint">{blocker}</p>}
+
+        {result && (
+          <Notice tone={result.ok ? "dim" : "short"}>
+            {result.msg}
+            {result.sig && (
+              <>
+                {" · "}
+                <a className="underline" href={solscanTxUrl(result.sig, "devnet")} target="_blank" rel="noreferrer">
+                  view tx ↗
+                </a>
+              </>
+            )}
+          </Notice>
+        )}
 
         {/* Quote */}
         <div className="rounded-lg border border-line bg-panel-2 px-3 py-2">
@@ -234,7 +270,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
                 hint={`(${token})`}
               />
               <Row
-                label="Liquidation at"
+                label="Liquidation at" tooltip="Liquidation becomes possible when equity at the on-chain TWAP falls below maintenance."
                 tone={tone}
                 value={
                   q.liqProb > 0 && q.liqProb < 1 ? (
@@ -248,10 +284,10 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
                 }
               />
               <div className="my-1.5 border-t border-line" />
-              <Row label="pm-AMM fee in" value={`−${fmtUsdc(q.entryFee)}`} hint={`(${PM_AMM_FEE_RATE * 100}% of size)`} tone="accent" />
-              <Row label="pm-AMM fee out" value={`≈ −${fmtUsdc(q.exitFeeEstimate)}`} hint={`(${PM_AMM_FEE_RATE * 100}% on close)`} tone="accent" />
+              <Row label="pm-AMM fee in" tooltip="The pool charges its swap fee on the full leveraged entry size." value={`−${fmtUsdc(q.entryFee)}`} hint={`(${PM_AMM_FEE_RATE * 100}% of size)`} tone="accent" />
+              <Row label="pm-AMM fee out" tooltip="Estimated closing fee at the quoted price. The actual fee depends on the exit fill." value={`≈ −${fmtUsdc(q.exitFeeEstimate)}`} hint={`(${PM_AMM_FEE_RATE * 100}% on close)`} tone="accent" />
               <Row
-                label="Fees vs collateral"
+                label="Fees vs collateral" tooltip="Estimated entry and exit fees as a share of your posted collateral."
                 value={fmtPct(q.totalFeesEstimate / Math.max(q.collateral, 1))}
                 tone="accent"
               />
@@ -283,44 +319,9 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
           </Notice>
         )}
 
-        <button
-          type="button"
-          disabled={Boolean(blocker) || submitting}
-          onClick={submit}
-          className={`w-full rounded-md px-4 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed ${
-            blocker || submitting
-              ? "bg-panel-2 text-faint"
-              : side === "long"
-                ? "bg-long text-bg hover:brightness-110"
-                : "bg-short text-bg hover:brightness-110"
-          }`}
-        >
-          {submitting
-            ? "Opening…"
-            : q
-              ? `${side === "long" ? "Long" : "Short"} ${q.leverage}x · ${fmtUsdc(q.collateral)} mUSDC`
-              : side === "long"
-                ? "Long"
-                : "Short"}
-        </button>
-        {blocker && !submitting && <p className="-mt-2 text-center text-[11px] leading-snug text-faint">{blocker}</p>}
-
-        {result && (
-          <Notice tone={result.ok ? "dim" : "short"}>
-            {result.msg}
-            {result.sig && (
-              <>
-                {" · "}
-                <a className="underline" href={solscanTxUrl(result.sig, "devnet")} target="_blank" rel="noreferrer">
-                  view tx ↗
-                </a>
-              </>
-            )}
-          </Notice>
-        )}
-
+        <Row label={band ? "Maintenance margin" : "Estimated maintenance margin"} tooltip="Minimum share of position value that must remain as equity to avoid liquidation." value={fmtPct(mm)} />
         <p className="text-[11px] leading-snug text-faint">
-          {band ? "Maintenance margin" : "Estimated maintenance margin"} {fmtPct(mm)}. Slippage tolerance 1% on the pm-AMM swap.
+          Slippage tolerance 1% on the pm-AMM swap.
         </p>
       </div>
     </section>

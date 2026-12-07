@@ -15,14 +15,14 @@ export interface ListedMarketParsed extends ListedMarket {
   direction: "above" | "below" | null;
 }
 
-const STRIKE_RE = /SOL\s*(>=|≥|>|<=|≤|<)\s*\$?\s*([0-9]+(?:\.[0-9]+)?)/i;
+const STRIKE_RE = /SOL\s*(at least|above|below|>=|≥|>|<=|≤|<)\s*\$?\s*([0-9]+(?:\.[0-9]+)?)/i;
 
 /** Parse "SOL > $62 · 18:00 UTC" into { strike: 62, direction: "above" }. */
 export function parseStrike(label: string): { strike: number | null; direction: "above" | "below" | null } {
   const m = STRIKE_RE.exec(label);
   if (!m) return { strike: null, direction: null };
   const op = m[1];
-  const direction = op.includes(">") || op === "≥" ? "above" : "below";
+  const direction = /^(above|at least|>=?|≥)$/i.test(op) ? "above" : "below";
   return { strike: Number(m[2]), direction };
 }
 
@@ -36,7 +36,9 @@ function parse(list: unknown): ListedMarketParsed[] {
     try {
       const pubkey = new PublicKey(pmMarket);
       const lbl = typeof label === "string" && label ? label : pmMarket;
-      out.push({ pmMarket, label: lbl, pubkey, ...parseStrike(lbl) });
+      const parsed = parseStrike(lbl);
+      const strike = Number.isFinite(item.strike) && item.strike > 0 ? item.strike : parsed.strike;
+      out.push({ pmMarket, label: lbl, pubkey, strike, direction: parsed.direction ?? (strike ? "above" : null) });
     } catch {
       // skip invalid addresses written by a bot
     }
