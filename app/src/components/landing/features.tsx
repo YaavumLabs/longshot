@@ -133,7 +133,7 @@ function LiquidationTrack() {
           Liquidation 43.8%
         </span>
         <motion.span
-          className="absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_0_0_5px_rgba(245,184,61,0.25),0_6px_16px_rgba(0,0,0,0.5)]"
+          className="absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_6px_16px_rgba(0,0,0,0.5)] ring-[5px] ring-accent/25"
           animate={{ left: ["61.1%", "53%", "47.2%", "56.4%", "61.1%"] }}
           transition={LOOP}
         />
@@ -223,10 +223,10 @@ function TwapLines() {
 function Tokens() {
   return (
     <div className="group/t flex items-center justify-center" aria-hidden="true">
-      <span className="ls-display grid h-28 w-28 place-items-center rounded-full bg-long/10 text-[34px] text-long shadow-[inset_0_0_0_1.5px_rgba(47,208,138,0.6),0_18px_40px_-18px_rgba(47,208,138,0.6)] transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:-translate-x-3 [.ls-card:hover_&]:-rotate-6">
+      <span className="ls-display grid h-28 w-28 place-items-center rounded-full bg-long/10 text-[26px] text-long shadow-[inset_0_0_0_1.5px_rgba(47,208,138,0.6),0_18px_40px_-18px_rgba(47,208,138,0.6)] transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:-translate-x-3 [.ls-card:hover_&]:-rotate-6">
         YES
       </span>
-      <span className="ls-display -ml-7 grid h-28 w-28 place-items-center rounded-full bg-[#1b0d12] text-[34px] text-short shadow-[inset_0_0_0_1.5px_rgba(255,88,115,0.6),0_18px_40px_-18px_rgba(255,88,115,0.6)] transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:translate-x-3 [.ls-card:hover_&]:rotate-6">
+      <span className="ls-display -ml-7 grid h-28 w-28 place-items-center rounded-full bg-[#1b0d12] text-[26px] text-short shadow-[inset_0_0_0_1.5px_rgba(255,88,115,0.6),0_18px_40px_-18px_rgba(255,88,115,0.6)] transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:translate-x-3 [.ls-card:hover_&]:rotate-6">
         NO
       </span>
     </div>
@@ -281,7 +281,7 @@ function ShieldPreset() {
         <p className="mt-1 text-[12px] text-faint">Example input</p>
       </div>
       <div className="relative mx-auto h-8 w-px bg-white/15 sm:h-px sm:w-10">
-        <span className="ls-run absolute -top-[3px] hidden h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_12px_2px_rgba(245,184,61,0.7)] sm:block" />
+        <span className="ls-run absolute -top-[3px] hidden h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_12px_2px_var(--color-accent)] sm:block" />
       </div>
       <div className="flex-1 rounded-2xl bg-short/10 p-4 shadow-[inset_0_0_0_1px_rgba(255,88,115,0.4)]">
         <p className="text-[12px] text-short">Shield pre-fills</p>
@@ -382,7 +382,7 @@ export function Risk() {
         </div>
         <Reveal className="mt-4">
           <Card hover={false} className="flex flex-col gap-3 p-7 sm:flex-row sm:items-center sm:gap-6">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent/10 text-accent shadow-[inset_0_0_0_1px_rgba(245,184,61,0.4)]" aria-hidden="true">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent/10 text-accent inset-ring inset-ring-accent/40" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
                 <path d="M9 5.5v4.5M9 12.6v.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                 <circle cx="9" cy="9" r="7.2" stroke="currentColor" strokeWidth="1.4" />
@@ -404,7 +404,7 @@ function CountUp({ value, suffix }: { value: number; suffix: string }) {
   const ref = useRef<HTMLParagraphElement>(null);
   const seen = useInView(ref, { once: true, margin: "0px 0px -15% 0px" });
   return (
-    <p ref={ref} className="text-[68px] font-medium leading-none tracking-[-0.05em] text-ink">
+    <p ref={ref} className="ls-display text-[64px] leading-none text-ink">
       <NumberFlow value={seen ? value : 0} suffix={suffix} transformTiming={{ duration: 900, easing: "cubic-bezier(0.22,1,0.36,1)" }} spinTiming={{ duration: 900, easing: "cubic-bezier(0.22,1,0.36,1)" }} />
     </p>
   );

@@ -18,7 +18,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#07090c",
+  themeColor: "#060706",
 };
 
 /** Bare shell. `(site)` is the landing page, `(app)` the trading app with its own header and styles. */

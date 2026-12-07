@@ -129,7 +129,7 @@ export function SectionHead({
   return (
     <Reveal className={center ? "mx-auto flex max-w-[760px] flex-col items-center text-center" : "max-w-[760px]"}>
       <Eyebrow index={index}>{eyebrow}</Eyebrow>
-      <h2 className="ls-display mt-5 text-[clamp(38px,5.4vw,72px)]">{title}</h2>
+      <h2 className="ls-display mt-5 text-[clamp(32px,4.4vw,60px)]">{title}</h2>
       {lead && <p className="mt-5 max-w-[600px] text-[17px] leading-relaxed text-dim sm:text-lg">{lead}</p>}
     </Reveal>
   );

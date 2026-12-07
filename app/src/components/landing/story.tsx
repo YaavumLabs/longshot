@@ -25,7 +25,7 @@ export function Statement() {
   const n = STATEMENT.length;
   return (
     <section className="mx-auto max-w-[1120px] px-5 py-28 sm:px-8 lg:py-44" aria-label="Why Longshot">
-      <p ref={ref} className="ls-display text-[clamp(32px,5.2vw,76px)] leading-[1.06]">
+      <p ref={ref} className="ls-display text-[clamp(28px,4.3vw,62px)] font-medium leading-[1.12]">
         {STATEMENT.map(([word, accent], i) => (
           <Word key={i} progress={scrollYProgress} from={i / n} to={(i + 1) / n} accent={accent}>
             {word}
@@ -52,7 +52,7 @@ function Word({
   const opacity = useTransform(progress, [from, to], [0.14, 1]);
   return (
     <>
-      <motion.span style={{ opacity }} className={accent ? "italic text-accent" : undefined}>
+      <motion.span style={{ opacity }} className={accent ? "text-accent" : undefined}>
         {children}
       </motion.span>{" "}
     </>
@@ -121,7 +121,7 @@ export function How() {
                 <span
                   className={`num absolute left-0 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full text-sm transition-all duration-500 lg:grid ${
                     on || i < active
-                      ? "bg-accent text-bg shadow-[0_0_0_6px_rgba(245,184,61,0.14)]"
+                      ? "bg-accent text-bg ring-[6px] ring-accent/15"
                       : "bg-panel-2 text-faint shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
                   }`}
                   aria-hidden="true"
@@ -130,7 +130,7 @@ export function How() {
                 </span>
                 <div className={`py-8 transition-opacity duration-500 lg:py-0 ${on ? "lg:opacity-100" : "lg:opacity-30"}`}>
                   <p className="num text-[13px] text-accent lg:hidden">Step {i + 1}</p>
-                  <h3 className="ls-display mt-2 text-[34px] leading-[1.04] sm:text-[44px] lg:mt-0">{s.title}</h3>
+                  <h3 className="ls-display mt-2 text-[28px] leading-[1.08] sm:text-[36px] lg:mt-0">{s.title}</h3>
                   <p className="mt-4 max-w-[480px] text-[17px] leading-relaxed text-dim">{s.body}</p>
                   {/* on phones each step carries its own picture */}
                   <Card hover={false} className="mt-6 p-5 lg:hidden">
@@ -188,12 +188,12 @@ function SceneSide() {
       <div className="grid grid-cols-2 gap-3">
         <div className="rounded-2xl bg-long/10 p-5 shadow-[inset_0_0_0_1px_rgba(47,208,138,0.35)]">
           <p className="text-[13px] font-medium text-long">Long</p>
-          <p className="ls-display mt-3 text-[40px] text-ink">buys YES</p>
+          <p className="ls-display mt-3 text-[30px] text-ink">buys YES</p>
           <p className="num mt-3 text-sm text-long">61.1%</p>
         </div>
         <div className="rounded-2xl bg-short/10 p-5 shadow-[inset_0_0_0_1px_rgba(255,88,115,0.35)]">
           <p className="text-[13px] font-medium text-short">Short</p>
-          <p className="ls-display mt-3 text-[40px] text-ink">buys NO</p>
+          <p className="ls-display mt-3 text-[30px] text-ink">buys NO</p>
           <p className="num mt-3 text-sm text-short">38.9%</p>
         </div>
       </div>
@@ -277,7 +277,7 @@ function Node({ title, sub, accent }: { title: string; sub: string; accent?: boo
   return (
     <div
       className={`rounded-2xl px-3.5 py-3 text-center sm:shrink-0 ${
-        accent ? "bg-accent/10 shadow-[inset_0_0_0_1px_rgba(245,184,61,0.45)]" : "bg-white/[0.05] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"
+        accent ? "bg-accent/10 inset-ring inset-ring-accent/45" : "bg-white/[0.05] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"
       }`}
     >
       <p className={`text-sm font-semibold ${accent ? "text-accent" : "text-ink"}`}>{title}</p>
@@ -293,7 +293,7 @@ function Wire({ label }: { label: string }) {
         {label}
       </span>
       <span
-        className="ls-run absolute -top-[3px] hidden h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_12px_2px_rgba(245,184,61,0.7)] sm:block"
+        className="ls-run absolute -top-[3px] hidden h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_12px_2px_var(--color-accent)] sm:block"
         aria-hidden="true"
       />
     </div>

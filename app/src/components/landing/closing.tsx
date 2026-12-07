@@ -165,7 +165,7 @@ export function Closing() {
               <div className="ls-grid absolute inset-0 opacity-70" />
               <div className="ls-glow absolute left-1/2 top-[-260px] h-[520px] w-[900px] max-w-none -translate-x-1/2" />
             </div>
-            <h2 className="ls-display mx-auto max-w-[820px] text-[clamp(44px,7.4vw,104px)]">
+            <h2 className="ls-display mx-auto max-w-[820px] text-[clamp(40px,6.6vw,96px)]">
               Take the <em>long shot.</em>
             </h2>
             <p className="mx-auto mt-6 max-w-[520px] text-[17px] leading-relaxed text-dim sm:text-lg">

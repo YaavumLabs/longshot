@@ -59,20 +59,20 @@ export function Hero() {
           <span className="text-ink">See how it works</span>
         </a>
 
-        <h1 className="ls-display mt-7 text-[clamp(52px,10.4vw,132px)]">
+        <h1 className="ls-display mt-7 text-[clamp(56px,11.6vw,152px)] leading-[0.98]">
           <span className="ls-line">
-            <span style={{ "--i": 0 } as CSSProperties}>Prediction markets,</span>
+            <span style={{ "--i": 0 } as CSSProperties}>Leverage</span>
           </span>
           <span className="ls-line">
             <span style={{ "--i": 1 } as CSSProperties}>
-              with <em>leverage.</em>
+              the <em>odds.</em>
             </span>
           </span>
         </h1>
 
         <p className="ls-rise mt-7 max-w-[640px] text-[17px] leading-relaxed text-dim sm:text-[19px]" style={{ "--i": 2 } as CSSProperties}>
-          Go 2x to 5x long or short on the odds of a pm-AMM market. Long buys YES, short buys NO, the Longshot pool lends
-          the rest, and your collateral is the most you can lose.
+          Go 2x to 5x long or short on the odds of a Solana prediction market. Long buys YES, short buys NO, the Longshot
+          pool lends the rest, and your collateral is the most you can lose.
         </p>
 
         <div className="ls-rise mt-9 flex flex-col items-center gap-3 sm:flex-row" style={{ "--i": 3 } as CSSProperties}>

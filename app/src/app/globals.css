@@ -1,17 +1,18 @@
 @import "tailwindcss";
 
 /*
- * Longshot trading app. One system with the landing page (taste-skill brand deal):
- * ground #07090c, surface #0c1016, ink #e7edf3, muted #8d99a6, accent #f5b83d,
- * Geist / Geist Mono, sharp radius (4 / 6 / 8). Long and short are product state, not decoration.
+ * Longshot. One palette for the landing page and the trading app:
+ * ground #060706, surface #0c0e0c, ink #e7edf3, muted #8d99a6, accent #c8f94b (volt).
+ * Geist / Geist Mono in the app (sharp radius 4 / 6 / 8), Sora headlines on the landing page.
+ * Long and short are product state, not decoration.
  */
 @theme {
-  --color-bg: #07090c;
-  --color-panel: #0c1016;
-  --color-panel-2: #111720;
-  --color-panel-3: #161d28;
-  --color-line: #1a222c;
-  --color-line-strong: #283340;
+  --color-bg: #060706;
+  --color-panel: #0c0e0c;
+  --color-panel-2: #121512;
+  --color-panel-3: #181c18;
+  --color-line: #1c211c;
+  --color-line-strong: #2c342c;
   --color-ink: #e7edf3;
   --color-dim: #8d99a6;
   --color-faint: #6b7784;
@@ -19,8 +20,8 @@
   --color-long-deep: #0f3d2a;
   --color-short: #ff5873;
   --color-short-deep: #45141f;
-  --color-accent: #f5b83d;
-  --color-accent-deep: #3d2e0d;
+  --color-accent: #c8f94b;
+  --color-accent-deep: #2b3a0a;
 
   --radius-xs: 2px;
   --radius-sm: 4px;
@@ -314,8 +315,9 @@ details > summary::-webkit-details-marker {
 }
 
 /* ================================================================ Landing page (/)
- * Same palette as the app. Instrument Serif for display, Geist for text, Geist Mono for numbers.
- * Everything here is scoped under .ls so the trading app keeps its own, flatter look.
+ * Same tokens as the app. Headlines in a bold sans (--ls-display), text in Geist, numbers in Geist Mono.
+ * Every accent colour here derives from --color-accent.
+ * Scoped under .ls so the trading app keeps its own, flatter look.
  */
 @property --ls-angle {
   syntax: "<angle>";
@@ -336,23 +338,29 @@ html:has(.ls) {
   overflow-x: clip;
   background: var(--color-bg);
   color: var(--color-ink);
+  /* the accent family: a light tint, a deep shade, and the ink that sits on the accent */
+  --ls-hi: color-mix(in srgb, var(--color-accent) 42%, #fff);
+  --ls-lo: color-mix(in srgb, var(--color-accent) 76%, #000);
+  --ls-on: color-mix(in srgb, var(--color-accent) 10%, #05070b);
+  --ls-display: var(--font-sora), var(--font-geist-sans), system-ui, sans-serif;
 }
 .ls ::selection {
-  background: rgba(245, 184, 61, 0.3);
+  background: color-mix(in srgb, var(--color-accent) 32%, transparent);
 }
 
 /* ---- type */
 .ls-display {
-  font-family: var(--font-instrument-serif), "Iowan Old Style", Georgia, serif;
-  font-weight: 400;
-  letter-spacing: -0.022em;
-  line-height: 0.98;
+  font-family: var(--ls-display);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
   text-wrap: balance;
 }
+/* The stressed words take the accent, upright. */
 .ls-display em {
-  font-style: italic;
-  padding-right: 0.08em;
-  background: linear-gradient(100deg, #ffe7b3 0%, #f5b83d 48%, #e08f24 100%);
+  font-style: normal;
+  padding-right: 0.04em;
+  background: linear-gradient(100deg, var(--ls-hi) 0%, var(--color-accent) 55%, var(--ls-lo) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -425,13 +433,18 @@ html:has(.ls) {
 }
 .ls-btn--primary {
   padding-right: 8px;
-  color: #1c1303;
-  background: linear-gradient(180deg, #ffdd8f 0%, #f5b83d 52%, #e6a326 100%);
+  color: var(--ls-on);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-accent) 70%, #fff) 0%,
+    var(--color-accent) 55%,
+    color-mix(in srgb, var(--color-accent) 88%, #000) 100%
+  );
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0 rgba(110, 62, 0, 0.4),
-    0 0 0 1px rgba(245, 184, 61, 0.4),
-    0 12px 36px -12px rgba(245, 184, 61, 0.65);
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent),
+    0 12px 36px -12px color-mix(in srgb, var(--color-accent) 70%, transparent);
 }
 .ls-btn--primary.ls-btn--sm {
   padding-right: 5px;
@@ -439,9 +452,9 @@ html:has(.ls) {
 .ls-btn--primary:hover {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.7),
-    inset 0 -1px 0 rgba(110, 62, 0, 0.4),
-    0 0 0 1px rgba(255, 213, 128, 0.7),
-    0 18px 48px -12px rgba(245, 184, 61, 0.85);
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 0 0 1px color-mix(in srgb, var(--ls-hi) 75%, transparent),
+    0 18px 48px -12px color-mix(in srgb, var(--color-accent) 90%, transparent);
 }
 /* A light sweep across the face. */
 .ls-btn--primary::after {
@@ -478,8 +491,8 @@ html:has(.ls) {
   flex: none;
   border-radius: 999px;
   overflow: hidden;
-  background: #1c1303;
-  color: #ffdd8f;
+  background: var(--ls-on);
+  color: var(--ls-hi);
 }
 .ls-btn--sm .ls-arrow {
   width: 30px;
@@ -540,12 +553,20 @@ html:has(.ls) {
 }
 .ls-card::before {
   z-index: 0;
-  background: radial-gradient(460px circle at var(--mx, 50%) var(--my, 0%), rgba(245, 184, 61, 0.13), transparent 62%);
+  background: radial-gradient(
+    460px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--color-accent) 14%, transparent),
+    transparent 62%
+  );
 }
 .ls-card::after {
   z-index: 2;
   padding: 1px;
-  background: radial-gradient(300px circle at var(--mx, 50%) var(--my, 0%), rgba(255, 214, 133, 0.85), transparent 62%);
+  background: radial-gradient(
+    300px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--ls-hi) 85%, transparent),
+    transparent 62%
+  );
   -webkit-mask:
     linear-gradient(#000 0 0) content-box,
     linear-gradient(#000 0 0);
@@ -573,9 +594,9 @@ html:has(.ls) {
   background: conic-gradient(
     from var(--ls-angle),
     transparent 0 68%,
-    rgba(245, 184, 61, 0.2) 76%,
-    rgba(245, 184, 61, 0.95) 88%,
-    #fff3d6 92%,
+    color-mix(in srgb, var(--color-accent) 20%, transparent) 76%,
+    var(--color-accent) 88%,
+    var(--ls-hi) 92%,
     transparent 96%
   );
   -webkit-mask:
@@ -597,7 +618,7 @@ html:has(.ls) {
 .ls-nav {
   border-radius: 28px;
   overflow: hidden;
-  background: rgba(11, 14, 19, 0.5);
+  background: color-mix(in srgb, var(--color-panel) 55%, transparent);
   backdrop-filter: blur(20px) saturate(150%);
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.08),
@@ -608,7 +629,7 @@ html:has(.ls) {
     background-color 0.4s var(--ease-ui);
 }
 .ls-nav--solid {
-  background: rgba(11, 14, 19, 0.82);
+  background: color-mix(in srgb, var(--color-panel) 86%, transparent);
 }
 .ls-nav-progress {
   position: absolute;
@@ -617,7 +638,7 @@ html:has(.ls) {
   top: 55px;
   height: 1px;
   transform-origin: left;
-  background: linear-gradient(90deg, rgba(245, 184, 61, 0), var(--color-accent));
+  background: linear-gradient(90deg, transparent, var(--color-accent));
 }
 
 /* ---- backgrounds */
@@ -630,7 +651,12 @@ html:has(.ls) {
   mask-image: radial-gradient(ellipse 70% 62% at 50% 28%, #000 18%, transparent 76%);
 }
 .ls-glow {
-  background: radial-gradient(closest-side, rgba(245, 184, 61, 0.26), rgba(245, 184, 61, 0.07) 56%, transparent);
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--color-accent) 30%, transparent),
+    color-mix(in srgb, var(--color-accent) 8%, transparent) 56%,
+    transparent
+  );
   filter: blur(24px);
   animation: ls-breathe 9s ease-in-out infinite;
 }
@@ -656,7 +682,7 @@ html:has(.ls) {
   top: -200px;
   width: 1px;
   height: 200px;
-  background: linear-gradient(180deg, transparent, rgba(245, 184, 61, 0.95));
+  background: linear-gradient(180deg, transparent, var(--color-accent));
   animation: ls-fall var(--d, 7s) linear infinite;
   animation-delay: var(--delay, 0s);
 }
@@ -683,7 +709,7 @@ html:has(.ls) {
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.09),
     0 60px 120px -40px rgba(0, 0, 0, 0.95),
-    0 0 120px -30px rgba(245, 184, 61, 0.28);
+    0 0 120px -30px color-mix(in srgb, var(--color-accent) 32%, transparent);
   will-change: transform;
 }
 .ls-frame-inner {
@@ -781,10 +807,12 @@ input[type="range"].ls-range:focus-visible::-webkit-slider-thumb {
 
 /* ---- footer wordmark */
 .ls-wordmark {
-  font-family: var(--font-instrument-serif), Georgia, serif;
-  font-size: clamp(96px, 25vw, 400px);
+  font-family: var(--ls-display);
+  font-weight: 600;
+  font-size: clamp(64px, 19.5vw, 320px);
   line-height: 0.8;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.02) 78%);
   -webkit-background-clip: text;
   background-clip: text;
@@ -794,7 +822,6 @@ input[type="range"].ls-range:focus-visible::-webkit-slider-thumb {
 
 .ls-link {
   color: var(--color-dim);
-  transition: color 0.2s var(--ease-ui);
   background: linear-gradient(currentColor, currentColor) no-repeat 0 100% / 0 1px;
   transition:
     color 0.2s var(--ease-ui),

@@ -98,7 +98,7 @@ expiry**; it does not pay if SOL only touches K and recovers.
 - Phoenix public REST (`perp-api.phoenix.trade`, read-only) for the SOL reference price.
 - UI libraries in the app: [Motion](https://motion.dev) (landing page scroll and hover animation, segmented
   controls), [Recharts](https://recharts.org) (SOL and odds charts), [NumberFlow](https://number-flow.barvian.me)
-  (animated numbers). The landing page sets its headlines in [Instrument Serif](https://fonts.google.com/specimen/Instrument+Serif) (OFL).
+  (animated numbers). The landing page sets its headlines in [Sora](https://fonts.google.com/specimen/Sora) (OFL).
 
 Everything else in this repo was written during the hackathon (from Dec 7, 2026).
 

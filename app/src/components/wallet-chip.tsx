@@ -104,7 +104,7 @@ export function WalletChip() {
             type="button"
             disabled={w.status === "funding" || w.status === "loading"}
             onClick={() => w.requestFunds()}
-            className="btn h-11 w-full rounded-md bg-accent text-sm font-semibold text-bg hover:bg-[#f7c55e] disabled:cursor-not-allowed disabled:opacity-60"
+            className="btn h-11 w-full rounded-md bg-accent text-sm font-semibold text-bg hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {w.status === "funding" ? "Funding…" : "Get test funds"}
           </button>

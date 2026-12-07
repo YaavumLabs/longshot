@@ -185,7 +185,7 @@ export function ShieldView() {
                 {href ? (
                   <Link
                     href={href}
-                    className="btn flex h-12 w-full items-center justify-center gap-2 rounded-md bg-accent text-[15px] font-semibold text-bg hover:bg-[#f7c55e]"
+                    className="btn flex h-12 w-full items-center justify-center gap-2 rounded-md bg-accent text-[15px] font-semibold text-bg hover:brightness-110"
                   >
                     Open the hedge in the ticket <Arrow />
                   </Link>

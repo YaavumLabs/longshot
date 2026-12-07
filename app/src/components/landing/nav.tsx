@@ -114,7 +114,7 @@ export function LandingNav() {
                     <a
                       href={l.href}
                       onClick={() => setOpen(false)}
-                      className="ls-display flex h-14 items-center justify-between rounded-2xl px-3 text-[28px] text-ink active:bg-white/[0.06]"
+                      className="ls-display flex h-14 items-center justify-between rounded-2xl px-3 text-[24px] text-ink active:bg-white/[0.06]"
                     >
                       {l.label}
                       <span className="num text-[13px] text-faint">0{i + 1}</span>
