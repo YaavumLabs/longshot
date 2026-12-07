@@ -2,7 +2,7 @@ import Link from "next/link";
 import { MarketList } from "@/components/market-list";
 import { MAX_LEVERAGE, MIN_LEVERAGE, PM_AMM_FEE_RATE } from "@/lib/longshot/math";
 
-export default function Home() {
+export default function Markets() {
   return (
     <div className="flex flex-col gap-6">
       <section className="grid-bg rounded-xl border border-line px-5 py-6 sm:px-7 sm:py-8">

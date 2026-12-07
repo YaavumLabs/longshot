@@ -59,7 +59,7 @@ export function MarketView({ params, searchParams }: Props) {
     return (
       <div className="space-y-4">
         <Notice tone="short">“{pm}” is not a valid market address.</Notice>
-        <Link href="/" className="text-sm text-dim underline">
+        <Link href="/markets" className="text-sm text-dim underline">
           ← Back to markets
         </Link>
       </div>
@@ -108,7 +108,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-1">
-        <Link href="/" className="text-xs text-faint hover:text-dim">
+        <Link href="/markets" className="text-xs text-faint hover:text-dim">
           ← Markets
         </Link>
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">

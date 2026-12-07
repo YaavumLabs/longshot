@@ -8,7 +8,7 @@ export function NavLinks() {
   return (
     <>
       {NAV_ITEMS.map((i) => {
-        const active = i.href === "/" ? pathname === "/" || pathname.startsWith("/market") : pathname.startsWith(i.href);
+        const active = i.href === "/markets" ? pathname.startsWith("/market") : pathname.startsWith(i.href);
         return (
           <Link
             key={i.href}
