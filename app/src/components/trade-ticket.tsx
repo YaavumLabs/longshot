@@ -357,13 +357,13 @@ function LiquidationTrack({ price, liq, fair, side }: { price: number | null; li
         <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-xs bg-line" />
         {liq !== null && (
           <div
-            className={`hatch absolute top-1/2 h-1.5 -translate-y-1/2 transition-all duration-300 ${long ? "text-short/70" : "text-short/70"}`}
+            className={`hatch absolute top-1/2 h-1.5 -translate-y-1/2 transition-all duration-300 text-short`}
             style={long ? { left: 0, width: pos(liq) } : { left: pos(liq), right: 0 }}
           />
         )}
         {price !== null && liq !== null && (
           <div
-            className={`absolute top-1/2 h-1.5 -translate-y-1/2 transition-all duration-300 ${long ? "bg-long/50" : "bg-short/50"}`}
+            className={`absolute top-1/2 h-1.5 -translate-y-1/2 transition-all duration-300 ${long ? "bg-long" : "bg-short"}`}
             style={{ left: pos(Math.min(price, liq)), width: `${Math.abs(price - liq) * 100}%` }}
           />
         )}

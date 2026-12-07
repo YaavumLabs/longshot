@@ -122,18 +122,18 @@ function LiquidationTrack() {
         <span className="num text-[13px] text-faint">YES price</span>
       </div>
       <div className="relative h-3 rounded-full bg-white/[0.07]">
-        <span className="ls-hatch absolute inset-y-0 left-0 w-[43.8%] rounded-l-full bg-short/15 text-short/50" />
+        <span className="absolute inset-y-0 left-0 w-[43.8%] rounded-l-full bg-short" />
         <motion.span
-          className="absolute inset-y-0 left-[43.8%] rounded-r-full bg-gradient-to-r from-accent/40 to-accent"
+          className="absolute inset-y-0 left-[43.8%] rounded-r-full bg-accent"
           animate={{ width: ["17.3%", "9.2%", "3.4%", "12.6%", "17.3%"] }}
           transition={LOOP}
         />
-        <span className="absolute -bottom-2 -top-2 left-[43.8%] w-px bg-short" />
+        <span className="absolute -bottom-2 -top-2 left-[43.8%] w-px bg-ink" />
         <span className="num absolute left-[43.8%] top-6 -translate-x-1/2 whitespace-nowrap text-[12px] text-short">
           Liquidation 43.8%
         </span>
         <motion.span
-          className="absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_6px_16px_rgba(0,0,0,0.5)] ring-[5px] ring-accent/25"
+          className="absolute top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_6px_16px_rgba(0,0,0,0.5)] ring-4 ring-panel"
           animate={{ left: ["61.1%", "53%", "47.2%", "56.4%", "61.1%"] }}
           transition={LOOP}
         />
@@ -160,7 +160,7 @@ function PayoffFloor() {
     <div className="w-full max-w-[280px]" aria-hidden="true">
       <svg viewBox="0 0 280 150" className="block h-auto w-full overflow-visible">
         <line x1="0" x2="280" y1="74" y2="74" stroke="rgba(255,255,255,0.12)" strokeDasharray="2 5" />
-        <rect x="0" y="118" width="120" height="32" fill="var(--color-accent)" opacity="0.08" />
+        <rect x="0" y="118" width="120" height="32" fill="rgba(255,255,255,0.05)" />
         <motion.path
           d="M0 118 H120 L280 8"
           fill="none"
@@ -223,10 +223,10 @@ function TwapLines() {
 function Tokens() {
   return (
     <div className="group/t flex items-center justify-center" aria-hidden="true">
-      <span className="ls-display grid h-28 w-28 place-items-center rounded-full bg-long/10 text-[26px] text-long shadow-[inset_0_0_0_1.5px_rgba(47,208,138,0.6),0_18px_40px_-18px_rgba(47,208,138,0.6)] transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:-translate-x-3 [.ls-card:hover_&]:-rotate-6">
+      <span className="ls-display grid h-28 w-28 place-items-center rounded-full bg-long text-[26px] text-bg shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)] transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:-translate-x-3 [.ls-card:hover_&]:-rotate-6">
         YES
       </span>
-      <span className="ls-display -ml-7 grid h-28 w-28 place-items-center rounded-full bg-[#1b0d12] text-[26px] text-short shadow-[inset_0_0_0_1.5px_rgba(255,88,115,0.6),0_18px_40px_-18px_rgba(255,88,115,0.6)] transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:translate-x-3 [.ls-card:hover_&]:rotate-6">
+      <span className="ls-display -ml-7 grid h-28 w-28 place-items-center rounded-full bg-short text-[26px] text-bg shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)] ring-4 ring-panel transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:translate-x-3 [.ls-card:hover_&]:rotate-6">
         NO
       </span>
     </div>
@@ -252,7 +252,7 @@ function Taper() {
             viewport={IN_VIEW}
             transition={{ duration: 0.8, ease: EASE, delay: 0.12 * i }}
             style={{ height: `${t.h}%` }}
-            className={`flex-1 origin-bottom rounded-t-xl ${i === 3 ? "ls-hatch bg-short/15 text-short/60" : "bg-gradient-to-t from-accent/25 to-accent"}`}
+            className={`flex-1 origin-bottom rounded-t-xl ${i === 3 ? "bg-short" : "bg-accent"}`}
           />
         ))}
       </div>
@@ -283,9 +283,12 @@ function ShieldPreset() {
       <div className="relative mx-auto h-8 w-px bg-white/15 sm:h-px sm:w-10">
         <span className="ls-run absolute -top-[3px] hidden h-[7px] w-[7px] -translate-x-1/2 rounded-full bg-accent shadow-[0_0_12px_2px_var(--color-accent)] sm:block" />
       </div>
-      <div className="flex-1 rounded-2xl bg-short/10 p-4 shadow-[inset_0_0_0_1px_rgba(255,88,115,0.4)]">
-        <p className="text-[12px] text-short">Shield pre-fills</p>
-        <p className="mt-1.5 text-[19px] font-semibold tracking-tight text-ink">Short SOL ≥ $52</p>
+      <div className="flex-1 rounded-2xl bg-white/[0.05] p-4 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]">
+        <p className="text-[12px] text-dim">Shield pre-fills</p>
+        <p className="mt-1.5 flex items-center gap-2 text-[19px] font-semibold tracking-tight text-ink">
+          <span className="rounded-md bg-short px-1.5 py-0.5 text-[13px] font-semibold tracking-normal text-bg">Short</span>
+          SOL ≥ $52
+        </p>
         <p className="mt-1 text-[12px] text-dim">Pays if SOL ends below</p>
       </div>
     </div>
@@ -382,7 +385,7 @@ export function Risk() {
         </div>
         <Reveal className="mt-4">
           <Card hover={false} className="flex flex-col gap-3 p-7 sm:flex-row sm:items-center sm:gap-6">
-            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent/10 text-accent inset-ring inset-ring-accent/40" aria-hidden="true">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent text-bg" aria-hidden="true">
               <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
                 <path d="M9 5.5v4.5M9 12.6v.1" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
                 <circle cx="9" cy="9" r="7.2" stroke="currentColor" strokeWidth="1.4" />

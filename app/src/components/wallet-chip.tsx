@@ -84,7 +84,7 @@ export function WalletChip() {
         <div className="border-b border-line p-4">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Burner wallet</span>
-            <span className="inline-flex h-6 items-center rounded-sm border border-accent/30 bg-accent-deep/40 px-2 text-[13px] font-medium text-accent">Devnet</span>
+            <span className="inline-flex h-6 items-center rounded-sm border border-line-strong bg-panel-2 px-2 text-[13px] font-medium text-accent">Devnet</span>
           </div>
           <button
             type="button"

@@ -278,9 +278,9 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
 function Chip({ children, tone }: { children: React.ReactNode; tone: "long" | "accent" | "dim" }) {
   const cls =
     tone === "long"
-      ? "border-long/30 bg-long-deep/40 text-long"
+      ? "border-line-strong bg-panel-2 text-long"
       : tone === "accent"
-        ? "border-accent/30 bg-accent-deep/40 text-accent"
+        ? "border-line-strong bg-panel-2 text-accent"
         : "border-line text-dim";
   return <span className={`inline-flex h-7 items-center rounded-sm border px-2 font-medium ${cls}`}>{children}</span>;
 }

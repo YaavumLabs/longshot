@@ -735,7 +735,7 @@ input[type="range"].ls-range::-webkit-slider-thumb {
   border-radius: 999px;
   background: #fff;
   box-shadow:
-    0 0 0 4px color-mix(in srgb, var(--tone) 30%, transparent),
+    0 0 0 3px var(--color-panel),
     0 4px 12px rgba(0, 0, 0, 0.5);
   transition: box-shadow 0.2s var(--ease-ui);
 }
@@ -745,7 +745,7 @@ input[type="range"].ls-range::-moz-range-thumb {
   border: 0;
   border-radius: 999px;
   background: #fff;
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--tone) 30%, transparent);
+  box-shadow: 0 0 0 3px var(--color-panel);
 }
 input[type="range"].ls-range:focus-visible::-webkit-slider-thumb {
   box-shadow:

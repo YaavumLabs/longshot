@@ -134,7 +134,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                       type="button"
                       disabled={busy !== null || !wallet.provider}
                       onClick={() => act(pos, "settle")}
-                      className="btn h-10 rounded-md border border-accent/40 px-4 text-sm font-medium text-accent hover:bg-accent-deep/40 disabled:opacity-50"
+                      className="btn h-10 rounded-md border border-line-strong bg-panel-2 px-4 text-sm font-medium text-accent hover:border-accent hover:bg-accent hover:text-bg disabled:opacity-50"
                     >
                       {busy === id ? "Settling…" : "Settle"}
                     </button>

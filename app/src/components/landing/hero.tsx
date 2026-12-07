@@ -119,7 +119,7 @@ function Tape() {
               {row.map((m, i) => (
                 <li key={`${m.label}-${i}`} className="mx-2 flex h-12 items-center gap-4 rounded-full bg-white/[0.04] px-5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)]">
                   <span className="text-sm font-medium text-ink">{m.label}</span>
-                  <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-short/35" aria-hidden="true">
+                  <span className="relative h-1.5 w-16 overflow-hidden rounded-full bg-short" aria-hidden="true">
                     <span className="absolute inset-y-0 left-0 rounded-full bg-long" style={{ width: `${m.yes}%` }} />
                   </span>
                   <span className="num text-[13px] text-long">YES {m.yes.toFixed(1)}%</span>

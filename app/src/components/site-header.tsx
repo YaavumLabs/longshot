@@ -21,7 +21,7 @@ export function SiteHeader() {
         </nav>
         <div className="ml-auto flex items-center gap-3">
           <SolTicker />
-          <span className="hidden h-6 items-center rounded-sm border border-accent/30 bg-accent-deep/40 px-2 text-[13px] font-medium text-accent lg:inline-flex">
+          <span className="hidden h-6 items-center rounded-sm border border-line-strong bg-panel-2 px-2 text-[13px] font-medium text-accent lg:inline-flex">
             Devnet
           </span>
           <WalletChip />

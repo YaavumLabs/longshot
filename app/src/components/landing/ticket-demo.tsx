@@ -106,7 +106,7 @@ export function TicketDemo() {
         <span className="num hidden truncate rounded-full bg-white/[0.05] px-3 py-1 text-[12px] text-dim sm:block">
           longshot / market / SOL-54.5
         </span>
-        <span className="ml-auto inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent-deep/40 px-2.5 py-0.5 text-[12px] font-medium text-accent">
+        <span className="ml-auto inline-flex items-center rounded-full bg-white/[0.07] px-2.5 py-0.5 text-[12px] font-medium text-dim">
           Example quote
         </span>
       </div>
@@ -138,7 +138,7 @@ export function TicketDemo() {
                   <stop offset="1" stopColor="var(--color-long)" stopOpacity="0" />
                 </linearGradient>
                 <pattern id="ls-zone" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-                  <line x1="0" y1="0" x2="0" y2="9" stroke={tone} strokeOpacity="0.4" strokeWidth="1.5" />
+                  <line x1="0" y1="0" x2="0" y2="9" stroke="rgba(255,255,255,0.13)" strokeWidth="1.5" />
                 </pattern>
                 <clipPath id="ls-plot">
                   <rect x="0" y={TOP} width={PLOT_W} height={PLOT_H} />
@@ -166,7 +166,6 @@ export function TicketDemo() {
                   transition={{ duration: 2.2, delay: 0.7, ease: EASE }}
                 />
                 <motion.g initial={false} animate={{ y: liqY }} transition={SPRING}>
-                  <rect x="0" y={long ? 0 : -H} width={PLOT_W} height={H} fill={tone} opacity="0.07" />
                   <rect x="0" y={long ? 0 : -H} width={PLOT_W} height={H} fill="url(#ls-zone)" />
                   <line x1="0" x2={PLOT_W} y1="0" y2="0" stroke={tone} strokeWidth="1.5" strokeDasharray="7 5" />
                 </motion.g>
@@ -193,8 +192,8 @@ export function TicketDemo() {
               aria-hidden="true"
             >
               <span
-                className={`num inline-flex h-7 items-center gap-1.5 rounded-full border bg-panel px-3 text-[12px] ${
-                  long ? "translate-y-2 border-long/40 text-long" : "-translate-y-9 border-short/40 text-short"
+                className={`num inline-flex h-7 items-center rounded-full px-3 text-[12px] font-medium text-bg ${
+                  long ? "translate-y-2 bg-long" : "-translate-y-9 bg-short"
                 }`}
               >
                 Liquidation · YES {long ? "≤" : "≥"} {(q.liqYes * 100).toFixed(1)}%

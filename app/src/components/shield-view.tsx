@@ -138,15 +138,15 @@ export function ShieldView() {
                     </div>
                   </div>
                   <span
-                    className={`inline-flex h-9 items-center rounded-sm border px-3 text-sm font-medium ${
-                      hedgeSide === "short" ? "border-short/40 bg-short-deep text-short" : "border-long/40 bg-long-deep text-long"
+                    className={`inline-flex h-9 items-center rounded-sm px-3 text-sm font-semibold text-bg ${
+                      hedgeSide === "short" ? "bg-short" : "bg-long"
                     }`}
                   >
                     {hedgeSide === "short" ? "Short" : "Long"} “SOL &gt; ${K}” · {hedgeLev.toFixed(1)}x
                   </span>
                 </div>
 
-                <div className="relative overflow-hidden rounded-md border border-accent/30 bg-accent-deep/25 py-3 pr-4 pl-5 text-[15px] leading-relaxed text-ink">
+                <div className="relative overflow-hidden rounded-md border border-line bg-panel-2 py-3 pr-4 pl-5 text-[15px] leading-relaxed text-ink">
                   <span className="absolute inset-y-0 left-0 w-0.5 bg-accent" aria-hidden="true" />
                   {perpSide === "long" ? (
                     <>

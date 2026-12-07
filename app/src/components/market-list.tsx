@@ -117,7 +117,7 @@ export function MarketList() {
       <div className="enter-3 flex flex-wrap items-center justify-between gap-3">
         <Segmented label="Filter by time to expiry" size="sm" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ value: f, label: f }))} />
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px] text-dim">
-          <Legend swatch={<span className="h-2 w-4 rounded-xs bg-long/80" />}>YES price on the pm-AMM</Legend>
+          <Legend swatch={<span className="h-2 w-4 rounded-xs bg-long" />}>YES price on the pm-AMM</Legend>
           <Legend swatch={<span className="h-3 w-0.5 rounded-full bg-accent" />}>Fair value</Legend>
           <Legend swatch={<span className="hatch h-2 w-4 rounded-xs text-long/60" />}>Gap</Legend>
           <LiveBadge updatedAt={updatedAt} error={error} />
@@ -247,13 +247,13 @@ function LadderItem({ r }: { r: LadderRow }) {
           <>
             <Link
               href={`${href}?side=long`}
-              className="btn flex h-11 items-center justify-center rounded-sm border border-long/30 bg-long-deep/40 text-sm font-medium text-long hover:border-long/60 hover:bg-long-deep md:h-9"
+              className="btn flex h-11 items-center justify-center rounded-sm border border-line-strong bg-panel-2 text-sm font-medium text-long hover:border-long hover:bg-long hover:text-bg md:h-9"
             >
               Long
             </Link>
             <Link
               href={`${href}?side=short`}
-              className="btn flex h-11 items-center justify-center rounded-sm border border-short/30 bg-short-deep/40 text-sm font-medium text-short hover:border-short/60 hover:bg-short-deep md:h-9"
+              className="btn flex h-11 items-center justify-center rounded-sm border border-line-strong bg-panel-2 text-sm font-medium text-short hover:border-short hover:bg-short hover:text-bg md:h-9"
             >
               Short
             </Link>

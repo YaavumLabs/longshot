@@ -76,10 +76,10 @@ export function Row({
 export function Notice({ children, tone = "accent" }: { children: ReactNode; tone?: "accent" | "short" | "dim" }) {
   const cls =
     tone === "short"
-      ? "border-short/30 bg-short-deep/30 text-ink"
+      ? "border-line bg-panel-2 text-ink"
       : tone === "dim"
         ? "border-line bg-panel-2 text-dim"
-        : "border-accent/30 bg-accent-deep/30 text-ink";
+        : "border-line bg-panel-2 text-ink";
   const bar = tone === "short" ? "bg-short" : tone === "dim" ? "bg-line-strong" : "bg-accent";
   return (
     <div className={`relative overflow-hidden rounded-md border py-2.5 pr-3 pl-4 text-[13px] leading-relaxed ${cls}`}>
@@ -125,15 +125,15 @@ export function Help({ label, text }: { label: ReactNode; text: string }) {
 type Tone = "neutral" | "long" | "short" | "accent";
 const indicatorTone: Record<Tone, string> = {
   neutral: "bg-panel-3 border-line-strong",
-  long: "bg-long-deep border-long/40",
-  short: "bg-short-deep border-short/40",
-  accent: "bg-accent-deep border-accent/40",
+  long: "bg-long border-long",
+  short: "bg-short border-short",
+  accent: "bg-accent border-accent",
 };
 const activeText: Record<Tone, string> = {
   neutral: "text-ink",
-  long: "text-long",
-  short: "text-short",
-  accent: "text-accent",
+  long: "text-bg",
+  short: "text-bg",
+  accent: "text-bg",
 };
 
 /**
@@ -208,13 +208,13 @@ export function OddsBar({ price, fair, className = "" }: { price: number | null 
       ))}
       {p !== null && (
         <span
-          className="absolute inset-y-0 left-0 rounded-l-xs bg-long/80 transition-[width] duration-700 ease-(--ease-ui)"
+          className="absolute inset-y-0 left-0 rounded-l-xs bg-long transition-[width] duration-700 ease-(--ease-ui)"
           style={{ width: `${p * 100}%` }}
         />
       )}
       {lo !== null && hi !== null && hi - lo > 0.002 && (
         <span
-          className={`hatch absolute inset-y-0 transition-[left,width] duration-700 ease-(--ease-ui) ${cheap ? "text-long/45" : "text-short/60"}`}
+          className={`hatch absolute inset-y-0 transition-[left,width] duration-700 ease-(--ease-ui) ${cheap ? "text-long" : "text-short"}`}
           style={{ left: `${lo * 100}%`, width: `${(hi - lo) * 100}%` }}
         />
       )}
@@ -236,8 +236,8 @@ export function GapChip({ price, fair }: { price: number | null | undefined; fai
   const cls = flat
     ? "border-line text-dim"
     : gap > 0
-      ? "border-long/30 bg-long-deep/50 text-long"
-      : "border-short/30 bg-short-deep/50 text-short";
+      ? "border-line-strong bg-panel-2 text-long"
+      : "border-line-strong bg-panel-2 text-short";
   return (
     <span className={`num inline-flex h-6 items-center rounded-sm border px-1.5 text-[13px] ${cls}`}>
       {gap > 0 ? "+" : gap < 0 ? "−" : ""}

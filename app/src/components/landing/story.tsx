@@ -111,7 +111,7 @@ export function How() {
         <ol ref={ref} className="relative">
           {/* the rail fills as you read */}
           <span className="absolute bottom-0 left-[19px] top-0 hidden w-px bg-white/10 lg:block" aria-hidden="true">
-            <motion.span style={{ scaleY: fill }} className="absolute inset-0 origin-top bg-gradient-to-b from-accent to-accent/40" />
+            <motion.span style={{ scaleY: fill }} className="absolute inset-0 origin-top bg-accent" />
           </span>
           {STEPS.map((s, i) => {
             const on = i === active;
@@ -121,7 +121,7 @@ export function How() {
                 <span
                   className={`num absolute left-0 top-1/2 hidden h-10 w-10 -translate-y-1/2 place-items-center rounded-full text-sm transition-all duration-500 lg:grid ${
                     on || i < active
-                      ? "bg-accent text-bg ring-[6px] ring-accent/15"
+                      ? "bg-accent text-bg"
                       : "bg-panel-2 text-faint shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]"
                   }`}
                   aria-hidden="true"
@@ -186,23 +186,15 @@ function SceneSide() {
   return (
     <div>
       <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-2xl bg-long/10 p-5 shadow-[inset_0_0_0_1px_rgba(47,208,138,0.35)]">
-          <p className="text-[13px] font-medium text-long">Long</p>
-          <p className="ls-display mt-3 text-[30px] text-ink">buys YES</p>
-          <p className="num mt-3 text-sm text-long">61.1%</p>
-        </div>
-        <div className="rounded-2xl bg-short/10 p-5 shadow-[inset_0_0_0_1px_rgba(255,88,115,0.35)]">
-          <p className="text-[13px] font-medium text-short">Short</p>
-          <p className="ls-display mt-3 text-[30px] text-ink">buys NO</p>
-          <p className="num mt-3 text-sm text-short">38.9%</p>
-        </div>
+        <SideTile side="Long" buys="buys YES" price="61.1%" up />
+        <SideTile side="Short" buys="buys NO" price="38.9%" />
       </div>
       <div className="mt-6">
         <div className="flex justify-between text-[13px] text-dim">
           <span>SOL ≥ $54.5 at Dec 16, 23:59 UTC</span>
           <span className="num">YES + NO = 100%</span>
         </div>
-        <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-short/60">
+        <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-short">
           <motion.span
             initial={{ width: "0%" }}
             whileInView={{ width: "61.1%" }}
@@ -212,6 +204,24 @@ function SceneSide() {
           />
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Neutral tile; the side shows as a solid badge and as the colour of its price. */
+function SideTile({ side, buys, price, up }: { side: string; buys: string; price: string; up?: boolean }) {
+  return (
+    <div className="rounded-2xl bg-white/[0.04] p-5 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]">
+      <div className="flex items-center gap-2.5">
+        <span className={`grid h-7 w-7 place-items-center rounded-lg text-bg ${up ? "bg-long" : "bg-short"}`} aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none" className={up ? undefined : "rotate-180"}>
+            <path d="M7 11.5v-9M3 6.5l4-4 4 4" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+        </span>
+        <span className="text-[15px] font-semibold text-ink">{side}</span>
+      </div>
+      <p className="ls-display mt-4 text-[30px] text-ink">{buys}</p>
+      <p className={`num mt-2 text-sm ${up ? "text-long" : "text-short"}`}>{price}</p>
     </div>
   );
 }
@@ -277,11 +287,11 @@ function Node({ title, sub, accent }: { title: string; sub: string; accent?: boo
   return (
     <div
       className={`rounded-2xl px-3.5 py-3 text-center sm:shrink-0 ${
-        accent ? "bg-accent/10 inset-ring inset-ring-accent/45" : "bg-white/[0.05] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"
+        accent ? "bg-accent" : "bg-white/[0.05] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)]"
       }`}
     >
-      <p className={`text-sm font-semibold ${accent ? "text-accent" : "text-ink"}`}>{title}</p>
-      <p className="mt-0.5 text-[12px] text-dim">{sub}</p>
+      <p className={`text-sm font-semibold ${accent ? "text-bg" : "text-ink"}`}>{title}</p>
+      <p className={`mt-0.5 text-[12px] ${accent ? "font-medium text-bg" : "text-dim"}`}>{sub}</p>
     </div>
   );
 }
