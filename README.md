@@ -146,3 +146,7 @@ pnpm dev
 ## Team
 
 Built by YaavumLabs for the Solana Perps & Prediction Markets Hackathon.
+
+## License
+
+MIT, see [LICENSE](LICENSE). Third-party components keep their own licenses (see above).
