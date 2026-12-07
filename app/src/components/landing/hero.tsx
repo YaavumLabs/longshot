@@ -45,9 +45,15 @@ export function Hero() {
       </div>
 
       <motion.div style={{ y: copyY }} className="relative mx-auto flex max-w-[980px] flex-col items-center px-5 text-center">
-        <p className="ls-rise text-[15px] font-medium text-dim" style={{ "--i": -2 } as CSSProperties}>
-          Leveraged prediction markets on Solana devnet
-        </p>
+        <a
+          href="#how"
+          className="ls-rise group inline-flex h-9 items-center gap-2.5 rounded-full bg-white/[0.05] px-4 text-[13px] font-medium text-dim shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] backdrop-blur transition-colors duration-300 hover:text-ink"
+          style={{ "--i": -2 } as CSSProperties}
+        >
+          Live on Solana devnet
+          <span className="h-3.5 w-px bg-white/15" aria-hidden="true" />
+          <span className="text-ink">See how it works</span>
+        </a>
 
         <h1 className="ls-display mt-7 text-[clamp(56px,11.6vw,152px)] leading-[0.98]">
           <span className="ls-line">

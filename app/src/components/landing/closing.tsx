@@ -190,6 +190,9 @@ export function Closing() {
             <p className="mt-5 max-w-[360px] text-[15px] leading-relaxed text-dim">
               Leveraged long and short positions on pm-AMM odds, built for the Solana Perps &amp; Prediction Markets Hackathon.
             </p>
+            <p className="mt-6 inline-flex h-9 items-center rounded-full bg-white/[0.05] px-4 text-[13px] text-dim shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09)]">
+              Solana devnet, play money
+            </p>
           </div>
 
           <nav aria-label="Footer" className="grid grid-cols-2 gap-10 sm:grid-cols-3">
