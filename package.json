@@ -1,0 +1,15 @@
+{
+  "name": "longshot",
+  "private": true,
+  "description": "Leveraged long/short on prediction-market odds, built on the pm-AMM on Solana (devnet).",
+  "packageManager": "pnpm@12.3.4",
+  "scripts": {
+    "dev": "pnpm --filter app dev",
+    "build:app": "pnpm --filter app build",
+    "build:program": "anchor build",
+    "test:program": "cargo test -p longshot",
+    "keeper": "pnpm --filter bots keeper",
+    "vault": "pnpm --filter bots vault",
+    "ladder": "pnpm --filter bots ladder"
+  }
+}

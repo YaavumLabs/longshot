@@ -1,2 +1,136 @@
-# longshot
-Go 2-5x long or short on prediction-market odds. Priced and settled on-chain from the pm-AMM on Solana.
+# Longshot
+
+**Trade the odds, not just the outcome.** Go 2-5x long or short on the probability of any
+[pm-AMM](https://predict-pm-amm.dev) prediction market on Solana. Every position is backed by
+real pm-AMM tokens, marked by a TWAP computed on-chain from the pm-AMM reserves, and settled
+from the pm-AMM resolution.
+
+> Built for the [Solana Perps & Prediction Markets Hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)
+> (main track + Best use of the pm-AMM). Devnet only, mock USDC.
+
+## The problem
+
+A prediction market gives you the odds, but you can only buy YES or NO at 1x. If you think
+"SOL > $62 by 18:00" at 40% is too low, $100 of YES makes about $25 on a move to 50%. Perp
+traders are used to leverage, a liquidation price and one-click long/short; for odds, none of
+that exists.
+
+## How it works
+
+| Step | What happens on-chain |
+|---|---|
+| **Open** | The trader posts mUSDC collateral, picks long/short and 2-5x. The Longshot program borrows the rest from its lending pool and **CPIs into the pm-AMM `swap`**: longs buy YES, shorts buy NO. The tokens sit in program custody. |
+| **Mark** | `update_twap` (permissionless) reads the pm-AMM `Market` reserves and computes `P = Φ((y − x) / L_eff)` on-chain, folded into a time-weighted average. No price keeper, no off-chain oracle. |
+| **Risk** | Open interest per side is capped to the pm-AMM pool value `V(P) = L_eff · φ(u)`, which shrinks with `√(T − t)`. Max leverage tapers 5x → 3x → 2x → close-only as expiry nears, and maintenance margin rises with it. |
+| **Close** | The program sells the tokens on the pm-AMM, repays the pool and sends the rest to the trader. |
+| **Liquidate** | Anyone can liquidate when equity at the TWAP is below maintenance. The sell must fill within a set distance of the TWAP value, so a liquidator cannot dump into a price they pushed. |
+| **Settle** | After the pm-AMM market resolves, `settle_market` redeems the winning tokens 1:1 (CPI `claim_winnings`) and `settle_position` pays each position. Nobody sets the final price. |
+
+Worked example: $100 at 5x long on a market at 40%. $500 notional, the pm-AMM takes its 2% fee,
+~1,225 YES tokens, $400 borrowed. Liquidation at ≈34%. If the odds move to 50%, the tokens are
+worth ~$612 against $400 of debt: about +$112 on $100 (≈ +$100 after the 2% exit fee), versus
+~+$25 at 1x.
+
+**Costs are real:** the pm-AMM charges 2% on the USDC leg of every swap, so a 5x position pays
+about 10% of its collateral to open and again to close. The trade ticket shows this.
+
+**Naming note:** positions end when their market resolves, so technically these are dated
+futures that settle to 0 or 1, with a perp-style trading experience.
+
+## Why the pm-AMM
+
+- **A continuous, well-defined probability.** `P = Φ((y − x)/L_eff)` is computable on-chain
+  from one account, so the mark needs no oracle.
+- **Depth we can cap risk against.** `V(P)` tells the program how much open interest the pool can
+  absorb, and because `L_eff = L₀·√(T − t)` shrinks toward expiry, the cap tightens exactly when
+  jump risk grows. An order book can be empty on a new market; LMSR and constant-product pools
+  do not decay depth this way; a parimutuel pool has no continuous price at all.
+- **Every Longshot trade is a pm-AMM trade.** A 5x position puts 5x its collateral through the
+  pm-AMM on open and again on close: volume and fees on the pm-AMM, not on a side venue.
+
+## Components
+
+| Path | What | Built in the hackathon |
+|---|---|---|
+| `programs/longshot` | Anchor program: config, pool, markets, positions, on-chain TWAP, CPI swap, liquidation, settlement | Yes |
+| `bots/` | Keeper (TWAP crank, liquidations, settlement), Fair-Value Vault (prices ladders from Phoenix, trades the gap), Strike Ladder factory, admin and stats scripts | Yes |
+| `app/` | Next.js app: one-tap burner wallet, markets, trade ticket with liquidation price, positions, Shield preset, stats | Yes |
+
+**Strike Ladders.** The factory creates a row of "SOL > $K at T" pm-AMM markets per expiry,
+seeded at fair value instead of 50%. Resolution rule: **YES if the Phoenix SOL mark price (close
+of the last 1-minute candle that opened before the end time) is above K.** Every resolution is
+logged with the candle it used.
+
+**Shield.** A UI preset for perp traders: enter your perp's liquidation price and Longshot
+pre-fills a short on the nearest "SOL > $K" market. It pays if SOL is below K **at the market's
+expiry**; it does not pay if SOL only touches K and recovers.
+
+## Trust assumptions and limits
+
+- **Market resolution is manual.** pm-AMM markets are resolved by their creator after expiry.
+  We list our own ladder markets and resolve them by the rule above.
+- **Price manipulation is reduced, not solved.** The TWAP has a minimum sample interval and a
+  per-sample clamp, liquidations use the TWAP only, and open interest is capped to pool depth.
+  A well-funded attacker can still move a thin pm-AMM market.
+- **The pool takes the resolution jump.** If a market resolves against a position, the tokens go
+  to 0 and the pool loses the loan beyond the collateral. The taper and close-only window exist
+  to limit this.
+- **Devnet only, mock USDC (mUSDC).** The pm-AMM program has the same address on mainnet; this
+  project never uses mainnet.
+- **Leveraged event contracts raise regulatory questions** that would need answers before any
+  mainnet launch.
+
+## Open-source components used
+
+- [`@pm-amm/sdk`](https://www.npmjs.com/package/@pm-amm/sdk) 0.2.0 and its IDL (`idls/pm_amm.json`), used for the CPI client.
+- pm-AMM hackathon kit from [predict-pm-amm.dev](https://predict-pm-amm.dev): `burner.ts`,
+  `useBurnerWallet.ts`, `pm-amm-helpers.ts` (copied into `app/src/lib/pm-amm-kit/`; a CommonJS
+  port is in `bots/src/lib/pm-amm-helpers.cjs`).
+- [Anchor](https://www.anchor-lang.com) 1.2, [`libm`](https://crates.io/crates/libm) (normal CDF on-chain).
+- Phoenix public REST (`perp-api.phoenix.trade`, read-only) for the SOL reference price.
+
+Everything else in this repo was written during the hackathon (from Dec 7, 2026).
+
+## Run it
+
+Requirements: Rust, [Solana CLI + Anchor 1.2](https://www.anchor-lang.com/docs/installation)
+(Linux/macOS or WSL), Node 20+, pnpm.
+
+```bash
+pnpm install
+cp bots/.env.example .env              # set RPC_URL and KEYPAIR_PATH
+
+# program
+anchor build && anchor keys sync && anchor build
+anchor deploy --provider.cluster devnet
+cargo test -p longshot                 # math unit tests (no validator needed)
+
+# bootstrap (builder wallet)
+node bots/src/fair.cjs                 # preview fair values from Phoenix
+node bots/src/ladder.cjs create --hours 6 --rungs 2 --step 1 --seed 50
+node bots/src/admin.cjs init
+node bots/src/admin.cjs seed 500
+node bots/src/admin.cjs list           # lists every market in app/src/config/markets.json
+
+# run
+node bots/src/keeper.cjs               # TWAP crank + liquidations + settlement
+node bots/src/vault.cjs                # fair-value trading on the pm-AMM
+node bots/src/ladder.cjs resolve       # after expiry
+node bots/src/stats.cjs                # traction numbers → app/public/stats.json
+
+cp target/idl/longshot.json app/src/lib/longshot/idl/
+pnpm dev
+```
+
+## Status
+
+| Item | State |
+|---|---|
+| Program compiles (host), math unit tests pass, incl. price check vs a live devnet market | Done |
+| pm-AMM `Market` byte layout read from live devnet accounts | Verified |
+| pm-AMM swap cost: 500k-680k CU per tx on devnet, so a CPI fits in 1.4M | Measured |
+| SBF build, devnet deploy, end-to-end open → liquidate → settle | To do |
+
+## Team
+
+Built by YaavumLabs for the Solana Perps & Prediction Markets Hackathon.
