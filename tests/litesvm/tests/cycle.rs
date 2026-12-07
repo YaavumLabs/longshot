@@ -73,11 +73,14 @@ fn market_creator_can_open_close_and_liquidate() {
     env.open(&trader, 1, Side::Long, 10 * USDC, X5).expect("trader opens 5x long");
     dump_yes(&mut env, 2_500 * USDC);
     let twap = env.crank_twap(CRANKS, CRANK_SECS);
-    let before = env.usdc_balance(&admin.pubkey());
     let cu = env.liquidate(&admin, &trader.pubkey(), 1).expect("creator liquidates");
     println!("liquidate at twap {twap}: {cu} CU");
     assert!(cu <= CU_BUDGET);
-    assert!(env.usdc_balance(&admin.pubkey()) > before, "liquidator earns the bonus");
+    // The creator fee lands in the liquidator's own account here, so check the
+    // position is gone and the loan is off the books rather than the balance.
+    assert!(env.account_missing(&env.position_address(&trader.pubkey(), 1)));
+    assert_eq!(env.pool_state().total_borrowed, 0);
+    assert_eq!(env.perp().open_positions, 0);
 }
 
 #[test]
@@ -122,8 +125,12 @@ fn liquidate_works_when_owner_is_not_system_owned() {
 
     dump_yes(&mut env, 2_500 * USDC);
     env.crank_twap(CRANKS, CRANK_SECS);
+    let position = env.position_address(&trader.pubkey(), 1);
+    let rent = env.lamports(&position);
+    let owner_before = env.lamports(&trader.pubkey());
     env.liquidate(&keeper, &trader.pubkey(), 1).expect("liquidate");
-    assert!(env.account_missing(&env.position_address(&trader.pubkey(), 1)));
+    assert!(env.account_missing(&position));
+    assert_eq!(env.lamports(&trader.pubkey()), owner_before + rent, "position rent goes back to the owner");
 }
 
 #[test]
@@ -157,8 +164,11 @@ fn settled_payouts_are_reserved_until_positions_settle() {
     // The winner settles even from a non-system-owned address.
     env.use_market(first);
     env.make_non_system_owned(&trader.pubkey());
+    let pos = env.position(&trader.pubkey(), 1);
     let before = env.usdc_balance(&trader.pubkey());
     env.settle_position(&trader.pubkey(), 1).expect("settle_position");
-    assert!(env.usdc_balance(&trader.pubkey()) > before, "winner is paid");
+    let paid = env.usdc_balance(&trader.pubkey()) - before;
+    assert_eq!(paid, pos.tokens - pos.debt, "winner gets 1 USDC per token minus the loan");
+    assert_eq!(env.pool_state().total_borrowed, 0, "loan repaid from the redeemed payout");
     assert_eq!(env.pool_state().reserved, 0, "reservation released");
 }

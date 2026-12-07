@@ -42,7 +42,7 @@ pub type TxResult = Result<u64, String>;
 pub fn assert_err(result: TxResult, name: &str) {
     match result {
         Ok(cu) => panic!("expected {name}, but the transaction succeeded ({cu} CU)"),
-        Err(e) => assert!(e.contains(name), "expected {name}, got:\n{e}"),
+        Err(e) => assert!(e.contains(&format!("Error Code: {name}")), "expected {name}, got:\n{e}"),
     }
 }
 
@@ -165,7 +165,9 @@ impl Env {
         CreateAssociatedTokenAccount::new(&mut self.svm, &admin, mint)
             .owner(owner)
             .send()
-            .expect("create ata")
+            .expect("create ata");
+        self.svm.expire_blockhash();
+        ata
     }
 
     pub fn fund_usdc(&mut self, owner: &Pubkey, amount: u64) {
@@ -173,6 +175,11 @@ impl Env {
         let ata = self.create_ata(owner, &usdc);
         let admin = self.admin.insecure_clone();
         MintTo::new(&mut self.svm, &admin, &usdc, &ata, amount).send().expect("mint_to");
+        self.svm.expire_blockhash();
+    }
+
+    pub fn lamports(&self, address: &Pubkey) -> u64 {
+        self.svm.get_account(address).map_or(0, |a| a.lamports)
     }
 
     pub fn trader_with_usdc(&mut self, amount: u64) -> Keypair {
