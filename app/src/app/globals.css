@@ -1,0 +1,117 @@
+@import "tailwindcss";
+
+/* Longshot: dark trading-terminal palette (dark only). */
+@theme {
+  --color-bg: #07090c;
+  --color-panel: #0c1016;
+  --color-panel-2: #111720;
+  --color-line: #1a222c;
+  --color-line-strong: #283340;
+  --color-ink: #e7edf3;
+  --color-dim: #8d99a6;
+  --color-faint: #5a6672;
+  --color-long: #2fd08a;
+  --color-long-deep: #0f3d2a;
+  --color-short: #ff5873;
+  --color-short-deep: #45141f;
+  --color-accent: #f5b83d;
+  --color-accent-deep: #3d2e0d;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-bg);
+}
+
+body {
+  background:
+    radial-gradient(1200px 500px at 70% -10%, rgb(245 184 61 / 0.06), transparent 60%),
+    var(--color-bg);
+  color: var(--color-ink);
+}
+
+/* Faint terminal grid behind panels. */
+.grid-bg {
+  background-image:
+    linear-gradient(to right, rgb(255 255 255 / 0.025) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(255 255 255 / 0.025) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.num {
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Leverage slider */
+input[type="range"].lev {
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--color-line-strong);
+  outline: none;
+}
+input[type="range"].lev::-webkit-slider-thumb {
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: var(--color-ink);
+  border: 3px solid var(--color-panel);
+  box-shadow: 0 0 0 1px var(--color-line-strong);
+  cursor: pointer;
+}
+input[type="range"].lev::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: var(--color-ink);
+  border: 3px solid var(--color-panel);
+  cursor: pointer;
+}
+input[type="range"].lev:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 3px var(--color-accent);
+}
+
+/* Hide number input spinners */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
+details > summary {
+  list-style: none;
+}
+details > summary::-webkit-details-marker {
+  display: none;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.live-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}

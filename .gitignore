@@ -1,0 +1,32 @@
+# Rust / Anchor
+target/
+**/*.rs.bk
+test-ledger/
+.anchor/
+
+# Node
+node_modules/
+.pnpm-store/
+.next/
+out/
+dist/
+*.tsbuildinfo
+next-env.d.ts
+
+# Env and keys (never commit secrets or keypairs)
+.env
+.env.*
+!.env.example
+*.keypair.json
+*-keypair.json
+keys/
+
+# Bot runtime output
+bots/data/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
