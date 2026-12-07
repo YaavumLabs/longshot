@@ -125,7 +125,9 @@ node bots/src/admin.cjs init           # from the upgrade-authority (deploy) wal
 node bots/src/admin.cjs seed 500
 node bots/src/admin.cjs list           # lists every market in app/src/config/markets.json
 
-# run
+# run (always-on host: one supervisor, see docs/OPERATIONS.md)
+node bots/src/ops.cjs --ladder         # keeper with restarts + scheduled resolve, ladders, stats
+# or each bot on its own
 node bots/src/keeper.cjs               # TWAP crank + liquidations + settlement
 node bots/src/vault.cjs                # fair-value trading on the pm-AMM
 node bots/src/ladder.cjs resolve       # after expiry
