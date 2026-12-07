@@ -75,6 +75,10 @@ pub mod longshot {
         handle_liquidate(ctx)
     }
 
+    pub fn liquidate_partial(ctx: Context<LiquidatePartial>, tokens: u64) -> Result<()> {
+        handle_liquidate_partial(ctx, tokens)
+    }
+
     pub fn settle_market(ctx: Context<SettleMarket>) -> Result<()> {
         handle_settle_market(ctx)
     }

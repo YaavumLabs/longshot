@@ -92,6 +92,8 @@ fn healthy_position_cannot_be_liquidated() {
     env.advance(20);
     env.update_twap().expect("update_twap");
     assert_err(env.liquidate(&keeper, &trader.pubkey(), 1), "NotLiquidatable");
+    let half = env.position(&trader.pubkey(), 1).tokens / 2;
+    assert_err(env.liquidate_partial(&keeper, &trader.pubkey(), 1, half), "NotLiquidatable");
 }
 
 #[test]
@@ -171,4 +173,55 @@ fn settled_payouts_are_reserved_until_positions_settle() {
     assert_eq!(paid, pos.tokens - pos.debt, "winner gets 1 USDC per token minus the loan");
     assert_eq!(env.pool_state().total_borrowed, 0, "loan repaid from the redeemed payout");
     assert_eq!(env.pool_state().reserved, 0, "reservation released");
+}
+
+#[test]
+fn partial_liquidation_when_the_full_sale_cannot_fill() {
+    let mut env = Env::ready();
+    let trader = env.trader_with_usdc(60 * USDC);
+    let keeper = env.trader_with_usdc(USDC);
+    env.open(&trader, 1, Side::Long, 60 * USDC, X5).expect("open 5x long");
+    dump_yes(&mut env, 1_500 * USDC);
+    env.crank_twap(40, CRANK_SECS);
+
+    // Selling the whole position moves this pm-AMM pool about 2.3% on top of
+    // the 2% fee. With a 2% slippage bound the full sale cannot fill.
+    let defaults = env.config_state().params;
+    let mut tight = defaults;
+    tight.liq_max_slippage_bps = 200;
+    env.update_config(tight).expect("tighten slippage");
+    assert_err(env.liquidate(&keeper, &trader.pubkey(), 1), "SlippageExceeded");
+
+    let pos = env.position(&trader.pubkey(), 1);
+    assert_err(env.liquidate_partial(&keeper, &trader.pubkey(), 1, 0), "InvalidPartialSize");
+    assert_err(env.liquidate_partial(&keeper, &trader.pubkey(), 1, pos.tokens), "InvalidPartialSize");
+
+    // A quarter of it fills inside the bound.
+    let sold = pos.tokens / 4;
+    let market_before = env.perp();
+    let borrowed_before = env.pool_state().total_borrowed;
+    let owner_before = env.usdc_balance(&trader.pubkey());
+    let cu = env.liquidate_partial(&keeper, &trader.pubkey(), 1, sold).expect("partial liquidation");
+    println!("liquidate_partial 1/4: {cu} CU");
+    assert!(cu <= CU_BUDGET);
+
+    let after = env.position(&trader.pubkey(), 1);
+    let repaid = pos.debt - after.debt;
+    assert_eq!(after.tokens, pos.tokens - sold, "only the sold tokens leave the position");
+    assert!(repaid > 0 && after.debt > 0, "proceeds repay part of the debt");
+    assert_eq!(env.pool_state().total_borrowed, borrowed_before - repaid, "the pool books the repayment");
+    assert_eq!(env.pool_state().bad_debt, 0, "nothing is written off while tokens remain");
+    assert_eq!(env.usdc_balance(&trader.pubkey()), owner_before, "no surplus to pay out yet");
+    let market = env.perp();
+    assert_eq!(market.long_tokens, market_before.long_tokens - sold);
+    assert_eq!(market.open_positions, 1, "the position stays open");
+    assert!(after.notional < pos.notional && after.collateral < pos.collateral);
+
+    // With the default bound restored, the rest is liquidated in full.
+    env.update_config(defaults).expect("restore slippage");
+    env.liquidate(&keeper, &trader.pubkey(), 1).expect("liquidate the rest");
+    assert!(env.account_missing(&env.position_address(&trader.pubkey(), 1)));
+    assert_eq!(env.pool_state().total_borrowed, 0);
+    assert_eq!(env.perp().open_positions, 0);
+    assert_eq!(env.perp().long_tokens, 0);
 }

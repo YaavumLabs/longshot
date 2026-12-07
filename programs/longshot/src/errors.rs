@@ -54,4 +54,6 @@ pub enum LongshotError {
     Unauthorized,
     #[msg("A close that leaves debt unpaid must fill near the mark")]
     ShortfallSlippage,
+    #[msg("A partial liquidation must sell some but not all of the position")]
+    InvalidPartialSize,
 }
