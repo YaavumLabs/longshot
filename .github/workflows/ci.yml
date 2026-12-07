@@ -13,7 +13,8 @@ permissions:
   contents: read
 
 env:
-  AGAVE_VERSION: v3.0.14
+  AGAVE_VERSION: v4.1.2
+  SBF_TOOLS_VERSION: v1.54
   COREPACK_ENABLE_DOWNLOAD_PROMPT: "0"
 
 jobs:
@@ -81,12 +82,12 @@ jobs:
           path: |
             ~/.local/share/solana
             ~/.cache/solana
-          key: agave-${{ runner.os }}-${{ env.AGAVE_VERSION }}
+          key: agave-${{ runner.os }}-${{ env.AGAVE_VERSION }}-${{ env.SBF_TOOLS_VERSION }}
       - name: Install Agave
         if: steps.agave-cache.outputs.cache-hit != 'true'
         run: sh -c "$(curl -sSfL https://release.anza.xyz/${AGAVE_VERSION}/install)"
       - name: SBF build
         run: |
           export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
-          cargo build-sbf --manifest-path programs/longshot/Cargo.toml
+          cargo build-sbf --tools-version "$SBF_TOOLS_VERSION" --manifest-path programs/longshot/Cargo.toml
           ls -l target/deploy/longshot.so
