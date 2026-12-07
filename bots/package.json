@@ -11,6 +11,7 @@
     "vault": "node src/vault.cjs",
     "ladder": "node src/ladder.cjs",
     "stats": "node src/stats.cjs",
+    "publish-stats": "node src/publish-stats.cjs",
     "fair": "node src/fair.cjs",
     "trade": "node src/trade.cjs"
   },

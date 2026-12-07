@@ -9,7 +9,7 @@ because a pm-AMM market can only be resolved by its creator.
 
 ```bash
 cd bots
-node src/ops.cjs --ladder            # add --vault to also run the Fair-Value Vault
+node src/ops.cjs --ladder --publish  # add --vault to also run the Fair-Value Vault
 node src/ops.cjs --ladder --dry-run  # same, but ladder and vault only print what they would do
 ```
 
@@ -22,12 +22,27 @@ node src/ops.cjs --ladder --dry-run  # same, but ladder and vault only print wha
 | `ladder.cjs resolve` | every `RESOLVE_MINS` (5) | Resolves our rungs past their end time with the published rule. Markets created by other wallets are skipped. |
 | `ladder.cjs create` + `admin.cjs list` | with `--ladder`, when none of our rungs stays open for `LADDER_LEAD_MINS` (60) more | Starts the next ladder (`LADDER_ARGS`, default `--hours 6 --rungs 2 --step 1 --seed 50`) and lists it on Longshot. Needs mUSDC for the seed. |
 | `stats.cjs` | every `STATS_MINS` (15) | Refreshes `bots/data/stats.json` and `app/public/stats.json`. |
+| `publish-stats.cjs` | after each stats run, with `--publish` | Pushes `stats.json` to the `STATS_BRANCH` branch (default `stats`, created from main the first time; `main` is refused). |
 
 Every line is prefixed with a UTC timestamp and the job name. Ctrl+C stops the
 supervisor and its children.
 
 New ladder rungs are written to `app/src/config/markets.json`. Commit that file
 through a PR so the deployed app shows them.
+
+## Live stats for the app
+
+The `/stats` page fetches `NEXT_PUBLIC_STATS_URL`. Set it on the app's host to
+
+```
+https://raw.githubusercontent.com/YaavumLabs/longshot/stats/stats.json
+```
+
+GitHub serves that file with CORS open and a cache of about 5 minutes, so with
+`STATS_MINS=15` the page is never more than about 20 minutes behind. Human
+activity (Longshot program events) and bot activity (the vault's own log) stay
+in separate sections of the file. Run `--publish` on the machine that runs the
+vault, because the bot numbers come from its local log.
 
 ## Settings (`.env` at the repo root)
 
@@ -39,6 +54,8 @@ through a PR so the deployed app shows them.
 | `STATS_MINS` | 15 | |
 | `LADDER_LEAD_MINS` | 60 | |
 | `LADDER_ARGS` | `--hours 6 --rungs 2 --step 1 --seed 50` | |
+| `STATS_REPO` / `STATS_BRANCH` | `YaavumLabs/longshot` / `stats` | Where `--publish` writes. |
+| `GITHUB_TOKEN` | `gh auth token` | Needs contents:write on `STATS_REPO`. Never logged. |
 
 ## Keeping it up
 
