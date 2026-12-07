@@ -160,27 +160,38 @@ export function Closing() {
       <div className="mx-auto max-w-[1220px] px-5 pt-10 sm:px-8">
         {/* ---- call */}
         <Reveal>
-          <div className="ls-card relative px-6 pt-16 text-center sm:px-12 sm:pt-24">
+          <div className="ls-card relative grid lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)]">
             <span className="ls-beam" aria-hidden="true" />
             <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
-              <div className="ls-grid absolute inset-0 opacity-70" />
-              <div className="ls-glow absolute left-1/2 top-[-260px] h-[520px] w-[900px] max-w-none -translate-x-1/2" />
+              <div className="ls-glow absolute left-[-160px] top-[-320px] h-[520px] w-[760px] max-w-none opacity-70" />
             </div>
-            <h2 className="ls-display mx-auto max-w-[820px] text-[clamp(40px,6.6vw,96px)]">
-              Take the <em>long shot.</em>
-            </h2>
-            <p className="mx-auto mt-6 max-w-[520px] text-[17px] leading-relaxed text-dim sm:text-lg">
-              Devnet only. One tap makes a burner wallet with mUSDC from the pm-AMM faucet, and you can open a position a minute later.
-            </p>
-            <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
-              <Cta href="/markets">Open a position</Cta>
-              <Cta href="/shield" variant="ghost">
-                Hedge a perp with Shield
-              </Cta>
+            <div className="px-7 pt-10 text-center sm:px-12 sm:pt-14 lg:py-16 lg:pl-16 lg:pr-4 lg:text-left">
+              <h2 className="ls-display text-[clamp(34px,4.8vw,64px)]">
+                Take the <em>long shot.</em>
+              </h2>
+              <p className="mx-auto mt-5 max-w-[440px] text-[17px] leading-relaxed text-dim lg:mx-0">
+                Devnet only. One tap makes a burner wallet with mUSDC from the pm-AMM faucet, and you can open a position a minute later.
+              </p>
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
+                <Cta href="/markets">Open a position</Cta>
+                <Cta href="/shield" variant="ghost">
+                  Hedge with Shield
+                </Cta>
+              </div>
             </div>
-            {/* The shot on its way. The picture's empty top slides under the buttons. */}
-            <div className="pointer-events-none -mx-6 -mt-[15%] sm:-mx-12" aria-hidden="true">
-              <Image src="/brand/long-shot.webp" alt="" width={1819} height={1024} sizes="(min-width: 1220px) 1160px, 100vw" className="h-auto w-full" />
+            {/* The dart close up, heading for its mark. Its left edge fades, so it comes out of the dark. */}
+            <div
+              className="pointer-events-none relative aspect-[2.2/1] overflow-hidden [mask-image:linear-gradient(90deg,transparent,#000_38%)] lg:aspect-auto lg:min-h-[400px]"
+              aria-hidden="true"
+            >
+              <Image
+                src="/brand/long-shot.webp"
+                alt=""
+                width={1819}
+                height={1024}
+                sizes="(min-width: 1024px) 1200px, 200vw"
+                className="absolute left-[-80%] top-[-48%] h-auto w-[200%] max-w-none lg:top-[-12%]"
+              />
             </div>
           </div>
         </Reveal>
