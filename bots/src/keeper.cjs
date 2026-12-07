@@ -38,7 +38,8 @@ async function liquidate(program, keypair, ids, perpMarket, position, pos, pmAcc
     pm: pmAccounts,
   };
   // The owner may have closed its USDC account; recreate it so the payout lands.
-  const prepend = [...pre, c.createAtaIx(keypair.publicKey, pos.owner)];
+  // A fresh keeper wallet has no mUSDC account for the bonus yet either.
+  const prepend = [...pre, c.createAtaIx(keypair.publicKey, pos.owner), c.createAtaIx(keypair.publicKey, keypair.publicKey)];
   const full = program.methods.liquidate().accountsPartial({ ...shared, owner: pos.owner });
   if (await send("liquidate", full, prepend)) return;
   for (const div of PARTIAL_DIVISORS) {
@@ -135,7 +136,7 @@ async function tick({ keypair, pm }, program) {
 }
 
 (async () => {
-  const ctx = c.setup();
+  const ctx = c.setup("KEEPER_KEYPAIR_PATH"); // falls back to KEYPAIR_PATH
   const program = c.loadLongshot(ctx.provider);
   console.log(`keeper ${ctx.keypair.publicKey.toBase58()} on ${c.RPC_URL}, program ${program.programId.toBase58()}`);
   do {

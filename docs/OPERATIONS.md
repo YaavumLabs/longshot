@@ -41,7 +41,9 @@ It opens a 5x long (`--collateral 5 --leverage 5`) on a live listed market,
 taking our own ladder rungs first. It then buys NO in `--chunk` steps (100 mUSDC,
 at most `--max-push` 2000) until spot is under the liquidation price, and waits
 up to `--timeout` minutes for the keeper to liquidate. Finally it sells the NO
-back. Every step prints a Solscan link and is appended to
+back. It needs `KEEPER_KEYPAIR_PATH` set to a wallet other than the trader, and
+the preflight checks the market's open-interest and per-position caps (both from
+V(P)) and suggests a `--collateral` that fits. Every step prints a Solscan link and is appended to
 `bots/data/e2e.jsonl`. Exit code 0 means the position was liquidated.
 
 The builder wallet trades in this test, so `stats.cjs` reports its trades under
@@ -67,6 +69,7 @@ vault, because the bot numbers come from its local log.
 |---|---|---|
 | `RPC_URL` | public devnet | Use a dedicated devnet RPC (Helius, QuickNode, ...) for an always-on keeper: the public one rate-limits. |
 | `KEYPAIR_PATH` | | Builder wallet: pays fees, creates and resolves ladders. |
+| `KEEPER_KEYPAIR_PATH` | `KEYPAIR_PATH` | Keeper wallet; needs only SOL for fees. Use a separate wallet whenever the builder wallet also trades (`e2e.cjs` requires it): a wallet cannot liquidate its own position. |
 | `RESOLVE_MINS` | 5 | |
 | `STATS_MINS` | 15 | |
 | `LADDER_LEAD_MINS` | 60 | |
