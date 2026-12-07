@@ -12,8 +12,12 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Local builds with NEXT_DIST_DIR (gitignored).
+    ".next-*/**",
     // Third-party pm-AMM hackathon kit, copied unchanged.
     "src/lib/pm-amm-kit/**",
+    // Third-party tasteskill design kit served to the landing page, copied unchanged.
+    "public/assets/**",
   ]),
 ]);
 
