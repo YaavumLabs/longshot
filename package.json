@@ -10,6 +10,7 @@
     "test:program": "cargo test -p longshot",
     "keeper": "pnpm --filter bots keeper",
     "vault": "pnpm --filter bots vault",
-    "ladder": "pnpm --filter bots ladder"
+    "ladder": "pnpm --filter bots ladder",
+    "idl": "node scripts/idl.cjs"
   }
 }

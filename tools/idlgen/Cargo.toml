@@ -1,0 +1,14 @@
+# Generates the Longshot IDL on the host (no Solana or Anchor CLI needed).
+# Same builder `anchor build` uses. Run through `pnpm idl` from the repo root.
+[package]
+name = "idlgen"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+anchor-lang-idl = { version = "=0.1.4", features = ["build"] }
+serde_json = "1"
+anyhow = "1"
+
+[workspace]

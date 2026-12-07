@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { LISTED_MARKETS } from "@/config/markets";
-import { useMarkets } from "@/hooks/use-markets";
+import { useMarkets, useListings } from "@/hooks/use-markets";
 import { useNow } from "@/hooks/use-now";
 import {
   LEVERAGE_STEP,
@@ -29,6 +29,7 @@ export function ShieldView() {
 
   const keys = useMemo(() => CANDIDATES.map((m) => m.pubkey), []);
   const markets = useMarkets(keys);
+  const listings = useListings(keys);
   const now = useNow();
   const { balances } = useWallet();
 
@@ -41,10 +42,10 @@ export function ShieldView() {
   const live = useMemo(() => {
     if (!markets.data || !now) return [];
     return CANDIDATES.map((lm, i) => ({ lm, m: markets.data?.[i] ?? null }))
-      .filter((x) => x.m !== null)
+      .filter((x, i) => x.m !== null && (!listings.status?.ready || listings.data?.[i]?.status === 0))
       .map((x) => ({ ...x, s: marketState(x.m!, now) }))
       .filter((x) => !x.s.resolved && !x.s.expired);
-  }, [markets.data, now]);
+  }, [markets.data, listings.status, listings.data, now]);
 
   const pick = useMemo(() => {
     if (!(liq > 0) || live.length === 0) return null;
@@ -124,13 +125,16 @@ export function ShieldView() {
       <div className="flex min-w-0 flex-col gap-5">
         <Panel title="Suggested hedge" right={<LiveBadge updatedAt={markets.updatedAt} error={markets.error} />}>
           <div className="space-y-4 p-4">
+            {listings.status?.ready === false && <Notice tone="dim">{listings.status.reason}</Notice>}
             {CANDIDATES.length === 0 ? (
               <Notice tone="dim">No “SOL &gt; $K” markets are listed yet.</Notice>
-            ) : !markets.data ? (
+            ) : markets.error || listings.error ? (
+              <Notice tone="short">{markets.error ?? listings.error}</Notice>
+            ) : !markets.data || !listings.status || listings.loading ? (
               <p className="text-sm text-faint">Loading listed markets…</p>
             ) : !pick ? (
               <Notice tone="dim">
-                {liq > 0 ? "No live “SOL > $K” market right now. The ladder bot lists new strikes regularly." : "Enter your liquidation price."}
+                {liq > 0 ? "No eligible live strike is available." : "Enter your liquidation price."}
               </Notice>
             ) : (
               <>
@@ -169,7 +173,7 @@ export function ShieldView() {
                     <Row label="If it pays at expiry" value={fmtSignedUsdc(plan.quote.profitIfWin)} tone="long" hint="(≈ your margin)" />
                     <Row label="Max loss" value={`${fmtUsdc(plan.quote.maxLoss)} mUSDC`} tone="short" />
                     <Row
-                      label="Hedge liquidated if YES"
+                      label="Est. liquidation at 5% maintenance (YES)"
                       value={`${hedgeSide === "short" ? "≥" : "≤"} ${fmtPct(plan.quote.liqProb)}`}
                       hint={`(now ${fmtPct(plan.quote.yesPrice)})`}
                     />
@@ -217,7 +221,7 @@ export function ShieldView() {
                     {lm.label}
                   </span>
                   <span className="num shrink-0 text-xs text-faint">
-                    {s ? (s.resolved || s.expired ? "closed" : `YES ${fmtPct(s.price)} · ${fmtTimeLeft(s.secondsLeft)}`) : "—"}
+                    {listings.data?.[i] === null ? "Unlisted on Longshot" : s ? (s.resolved || s.expired ? "closed" : `YES ${fmtPct(s.price)} · ${fmtTimeLeft(s.secondsLeft)}`) : "—"}
                   </span>
                 </li>
               );

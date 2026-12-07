@@ -9,8 +9,8 @@ import { useLongshotStatus } from "@/hooks/use-longshot-status";
 import { useMarkets } from "@/hooks/use-markets";
 import { useNow } from "@/hooks/use-now";
 import { usePolling } from "@/hooks/use-polling";
-import { fetchPerpMarket } from "@/lib/longshot/client";
-import { clampLeverage, type Side } from "@/lib/longshot/math";
+import { fetchMarketSnapshot } from "@/lib/longshot/client";
+import { clampLeverage, riskBand, type Side } from "@/lib/longshot/math";
 import { fmtNum, fmtPct, fmtTimeLeft, fmtUsdc, shortAddr } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { addSample, usePriceSamples } from "@/lib/price-samples";
@@ -65,7 +65,7 @@ export function MarketView({ params, searchParams }: Props) {
       </div>
     );
   }
-  return <MarketScreen pm={pm} pubkey={pubkey} prefill={prefill} />;
+  return <MarketScreen key={pm} pm={pm} pubkey={pubkey} prefill={prefill} />;
 }
 
 function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; prefill: TicketPrefill & { from?: string } }) {
@@ -85,7 +85,14 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
   }, [pm, price, markets.updatedAt]);
   const samples = usePriceSamples(pm);
 
-  const perp = usePolling(() => fetchPerpMarket(connection, pubkey), POLL_MS, `perp:${pm}`, Boolean(status?.ready));
+  const snapshot = usePolling(() => fetchMarketSnapshot(connection, pubkey), POLL_MS, `perp:${pm}`, Boolean(status?.ready));
+
+  const marketSnapshot = snapshot.data;
+  const perp = marketSnapshot?.perp;
+  const band = snapshot.data && now ? riskBand(snapshot.data.config.params, snapshot.data.perp, now) : null;
+  const listingReason = !status ? "Checking Longshot configuration…" : !status.ready ? status.reason
+    : snapshot.loading ? "Checking the Longshot listing…" : snapshot.error ? `Could not load Longshot market: ${snapshot.error}`
+    : !perp ? "This pm-AMM market is not listed on Longshot." : null;
 
   const [liq, setLiq] = useState<{ p: number | null; side: Side }>({ p: null, side: "long" });
   const onLiquidationLevel = useCallback((p: number | null, side: Side) => {
@@ -161,25 +168,26 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
                   <p className="py-2 text-xs text-faint">Checking…</p>
                 ) : !status.ready ? (
                   <p className="py-2 text-xs leading-relaxed text-faint">{status.reason}</p>
-                ) : perp.loading ? (
+                ) : snapshot.loading ? (
                   <p className="py-2 text-xs text-faint">Loading…</p>
-                ) : perp.error ? (
-                  <p className="py-2 text-xs text-short">{perp.error}</p>
-                ) : !perp.data ? (
-                  <p className="py-2 text-xs text-faint">Not initialized for this market yet.</p>
+                ) : snapshot.error ? (
+                  <p className="py-2 text-xs text-short">{snapshot.error}</p>
+                ) : !marketSnapshot || !perp ? (
+                  <p className="py-2 text-xs text-faint">This pm-AMM market is not listed on Longshot.</p>
                 ) : (
                   <>
-                    <Row label="TWAP (YES)" value={fmtPct(perp.data.twap, 2)} />
-                    <Row label="Long notional" value={fmtUsdc(perp.data.longNotional)} tone="long" />
-                    <Row label="Short notional" value={fmtUsdc(perp.data.shortNotional)} tone="short" />
-                    <Row label="Status" value={perp.data.status === 1 ? "settled" : "active"} />
+                    <Row label="Pool borrowed" value={fmtUsdc(marketSnapshot.borrowed)} />
+                    <Row label="TWAP (YES)" value={fmtPct(perp.twap, 2)} />
+                    <Row label="Long notional" value={fmtUsdc(perp.longNotional)} tone="long" />
+                    <Row label="Short notional" value={fmtUsdc(perp.shortNotional)} tone="short" />
+                    <Row label="Status" value={perp.status === 1 ? "settled" : "active"} />
                   </>
                 )}
               </div>
             </Panel>
           </div>
 
-          <PositionsList pmMarket={pubkey} market={market} now={now} status={status} nonce={nonce} />
+          <PositionsList perp={perp} market={market} now={now} mm={band?.mm} listingReason={listingReason} nonce={nonce} />
         </div>
 
         <div className="lg:sticky lg:top-20 lg:self-start">
@@ -187,7 +195,9 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
             pmMarket={pubkey}
             market={market}
             now={now}
-            status={status}
+            snapshot={snapshot.data}
+            band={band}
+            unavailable={listingReason ?? markets.error ?? (notFound ? "No pm-AMM market at this address." : null)}
             prefill={prefill}
             onLiquidationLevel={onLiquidationLevel}
             onOpened={onOpened}

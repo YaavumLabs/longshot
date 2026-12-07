@@ -30,7 +30,7 @@ export function WalletChip() {
   const close = () => menuRef.current?.removeAttribute("open");
 
   if (!address) {
-    return <Chip>Creating wallet…</Chip>;
+    return <Chip>{w.error ?? "Creating wallet…"}</Chip>;
   }
 
   const dot =
@@ -61,7 +61,7 @@ export function WalletChip() {
           <Stat label="SOL" value={w.balances ? fmtNum(w.balances.sol, 4) : "—"} />
         </div>
         {w.status === "funding" && <p className="mb-2 text-xs text-accent">Funding from the pm-AMM faucet…</p>}
-        {w.status === "error" && <p className="mb-2 text-xs text-short">{w.error}</p>}
+        {w.error && <p className="mb-2 text-xs text-short">{w.error}</p>}
         <div className="grid gap-1.5">
           <MenuButton onClick={() => copy(address, "Address copied")}>Copy address</MenuButton>
           <MenuButton
