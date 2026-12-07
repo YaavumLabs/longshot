@@ -17,9 +17,12 @@
     "@solana/web3.js": "^1.99.0",
     "bs58": "^6.0.0",
     "buffer": "^6.0.3",
+    "motion": "14.14.0",
     "next": "16.5.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-is": "19.3.1",
+    "recharts": "3.11.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

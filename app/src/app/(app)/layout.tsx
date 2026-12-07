@@ -5,19 +5,20 @@ import "../globals.css";
 /** The trading app: burner wallet, header, footer. */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen flex-col font-sans">
+    <div className="flex min-h-screen flex-col bg-bg font-sans text-ink">
       <WalletProvider>
         <SiteHeader />
-        <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6">{children}</main>
-        <footer className="border-t border-line px-4 py-5 text-xs text-faint sm:px-6">
-          <div className="mx-auto flex max-w-6xl flex-col gap-1 sm:flex-row sm:justify-between">
-            <span>Longshot · Solana devnet · play money (mUSDC). Not financial advice.</span>
+        <main id="top" className="mx-auto w-full max-w-[1280px] flex-1 px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+          {children}
+        </main>
+        <footer className="border-t border-line">
+          <div className="mx-auto flex max-w-[1280px] flex-col gap-2 px-4 py-6 text-[13px] text-faint sm:flex-row sm:justify-between sm:px-6 lg:px-8">
+            <span>Longshot on Solana devnet. Play money (mUSDC), not financial advice.</span>
             <span>
-              Burner wallet + pm-AMM helpers from the{" "}
-              <a className="underline hover:text-dim" href="https://predict-pm-amm.dev" target="_blank" rel="noreferrer">
+              Burner wallet and pm-AMM helpers from the{" "}
+              <a className="link text-dim hover:text-ink" href="https://predict-pm-amm.dev" target="_blank" rel="noreferrer">
                 pm-AMM hackathon kit
               </a>
-              .
             </span>
           </div>
         </footer>

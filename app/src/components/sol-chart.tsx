@@ -1,50 +1,182 @@
 "use client";
 import { useMemo } from "react";
-import type { Candle } from "@/lib/fair";
-import { fmtPct } from "@/lib/format";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceDot,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 
-function utc(time: number) {
-  return new Date(time).toISOString().slice(5, 16).replace("T", " ");
+type TipProps = { active?: boolean; payload?: ReadonlyArray<{ payload?: unknown }> };
+import type { Candle } from "@/lib/fair";
+
+const AXIS = { fill: "var(--color-faint)", fontSize: 12, fontFamily: "var(--font-geist-mono)" };
+
+function hhmm(t: number) {
+  return new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+}
+function day(t: number) {
+  return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+
+/**
+ * SOL mark as a baseline chart around the strike: above the line the market
+ * resolves YES, below it NO. The colour change is the strike itself.
+ */
+export function SolChart({
+  candles,
+  strike,
+  expiry,
+  error,
+}: {
+  candles: Candle[] | null;
+  strike: number;
+  expiry?: number;
+  error: string | null;
+}) {
+  const view = useMemo(() => {
+    const cutoff = expiry ? expiry * 1000 : Infinity;
+    const pts = (candles ?? []).filter((c) => c.time < cutoff).slice(-288).map((c) => ({ t: c.time, v: c.markClose }));
+    if (pts.length < 2) return null;
+    const vals = pts.map((p) => p.v);
+    const dMin = Math.min(...vals);
+    const dMax = Math.max(...vals);
+    const fMin = Math.min(dMin, strike);
+    const fMax = Math.max(dMax, strike);
+    const pad = Math.max((fMax - fMin) * 0.12, fMax * 0.002);
+    const t0 = pts[0].t;
+    const last = pts[pts.length - 1];
+    const showExpiry = !!expiry && expiry * 1000 - last.t < 3 * 3600_000;
+    const tEnd = showExpiry ? Math.max(last.t, expiry! * 1000) : last.t;
+    return {
+      pts,
+      last,
+      t0,
+      tEnd,
+      showExpiry,
+      domain: [fMin - pad, fMax + pad] as [number, number],
+      strokeOff: clamp01(dMax === dMin ? (dMax >= strike ? 1 : 0) : (dMax - strike) / (dMax - dMin)),
+      fillOff: clamp01(fMax === fMin ? 1 : (fMax - strike) / (fMax - fMin)),
+      above: last.v >= strike,
+    };
+  }, [candles, strike, expiry]);
+
+  if (!view) {
+    return (
+      <div className="grid h-[300px] place-items-center text-sm text-dim">
+        {error ?? (candles ? "No Phoenix history for this expiry." : "Loading Phoenix marks…")}
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span className="num text-2xl font-medium tracking-tight">${view.last.v.toFixed(2)}</span>
+        <span className={`text-[13px] ${view.above ? "text-long" : "text-short"}`}>
+          {view.above ? "Above" : "Below"} the ${strike} strike by {Math.abs((view.last.v / strike - 1) * 100).toFixed(2)}%
+        </span>
+      </div>
+      <div className="h-[300px] w-full" role="img" aria-label={`SOL mark price over the last day, against the $${strike} strike.`}>
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={view.pts} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id="sol-stroke" x1="0" y1="0" x2="0" y2="1">
+                <stop offset={0} stopColor="var(--color-long)" />
+                <stop offset={view.strokeOff} stopColor="var(--color-long)" />
+                <stop offset={view.strokeOff} stopColor="var(--color-short)" />
+                <stop offset={1} stopColor="var(--color-short)" />
+              </linearGradient>
+              <linearGradient id="sol-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset={0} stopColor="var(--color-long)" stopOpacity={0.24} />
+                <stop offset={view.fillOff} stopColor="var(--color-long)" stopOpacity={0.02} />
+                <stop offset={view.fillOff} stopColor="var(--color-short)" stopOpacity={0.02} />
+                <stop offset={1} stopColor="var(--color-short)" stopOpacity={0.24} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--color-line)" strokeDasharray="2 4" />
+            <XAxis
+              dataKey="t"
+              type="number"
+              scale="time"
+              domain={[view.t0, view.tEnd]}
+              tickFormatter={hhmm}
+              tick={AXIS}
+              axisLine={false}
+              tickLine={false}
+              minTickGap={56}
+            />
+            <YAxis
+              orientation="right"
+              domain={view.domain}
+              tickFormatter={(v: number) => `$${v.toFixed(2)}`}
+              tick={AXIS}
+              axisLine={false}
+              tickLine={false}
+              width={64}
+              tickCount={5}
+            />
+            <Tooltip content={SolTip} cursor={{ stroke: "var(--color-line-strong)", strokeWidth: 1 }} isAnimationActive={false} />
+            <ReferenceLine
+              y={strike}
+              stroke="var(--color-accent)"
+              strokeDasharray="5 4"
+              label={{ value: `Strike $${strike}`, position: "insideTopLeft", fill: "var(--color-accent)", fontSize: 12, fontFamily: "var(--font-geist-mono)" }}
+            />
+            {view.showExpiry && (
+              <ReferenceLine
+                x={expiry! * 1000}
+                stroke="var(--color-dim)"
+                strokeDasharray="3 4"
+                label={{ value: "Expiry", position: "insideTopRight", fill: "var(--color-dim)", fontSize: 12 }}
+              />
+            )}
+            <Area
+              type="linear"
+              dataKey="v"
+              baseValue={strike}
+              stroke="url(#sol-stroke)"
+              strokeWidth={1.75}
+              fill="url(#sol-fill)"
+              fillOpacity={1}
+              dot={false}
+              activeDot={{ r: 4, fill: "var(--color-ink)", stroke: "var(--color-bg)", strokeWidth: 2 }}
+              animationDuration={900}
+              animationEasing="ease-out"
+            />
+            <ReferenceDot
+              x={view.last.t}
+              y={view.last.v}
+              r={4}
+              fill={view.above ? "var(--color-long)" : "var(--color-short)"}
+              stroke="var(--color-bg)"
+              strokeWidth={2}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="mt-3 text-[13px] text-faint">
+        Phoenix SOL mark, 5-minute closes, UTC.{expiry ? ` Expires ${day(expiry * 1000)}, ${hhmm(expiry * 1000)} UTC.` : ""}
+      </p>
+    </div>
+  );
 }
 
-export function SolChart({ candles, strike, expiry, price, fair, error }: {
-  candles: Candle[] | null; strike: number; expiry?: number; price?: number; fair: number | null; error: string | null;
-}) {
-  const points = useMemo(() => {
-    const cutoff = expiry ? expiry * 1000 : Infinity;
-    return candles?.filter(c => c.time < cutoff).slice(-288) ?? [];
-  }, [candles, expiry]);
-  const first = points[0];
-  const last = points.at(-1);
-  if (!first || !last) return <p className="grid min-h-48 place-items-center text-sm text-dim">{error ?? (candles ? "No Phoenix history for this expiry." : "Loading Phoenix marks…")}</p>;
-  const values = points.map(c => c.markClose);
-  const low = Math.min(...values, strike);
-  const high = Math.max(...values, strike);
-  const end = expiry && expiry * 1000 - last.time < 3_600_000 ? Math.max(last.time, expiry * 1000) : last.time;
-  const x = (t: number) => 100 * (t - first.time) / Math.max(1, end - first.time);
-  const y = (v: number) => 92 - 84 * (v - low) / (high - low || 1);
-  const line = points.map((p, i) => `${i ? "L" : "M"}${x(p.time).toFixed(3)},${y(p.markClose).toFixed(3)}`).join(" ");
-  return <div>
-    <div className="mb-5 flex flex-wrap items-baseline justify-between gap-2">
-      <strong className="num text-2xl tracking-tight">${last.markClose.toFixed(2)}</strong>
-      <span className="num text-xs text-dim">pm-AMM {fmtPct(price)} · fair {fmtPct(fair)}</span>
-    </div>
-    <div className="flex gap-2">
-      <div aria-hidden="true" className="num relative w-12 shrink-0 text-[10px] text-dim">
-        {[high, (low + high) / 2, low].map((v, i) => <span key={i} className="absolute right-0 -translate-y-1/2" style={{top: `${y(v)}%`}}>{v.toFixed(2)}</span>)}
+function SolTip({ active, payload }: TipProps) {
+  const p = payload?.[0]?.payload as { t: number; v: number } | undefined;
+  if (!active || !p) return null;
+  return (
+    <div className="rounded-md border border-line-strong bg-panel-3 px-3 py-2 shadow-xl shadow-black/40">
+      <div className="num text-[13px] text-dim">
+        {day(p.t)} {hhmm(p.t)} UTC
       </div>
-      <div className="relative h-48 min-w-0 flex-1 border-y border-line bg-panel-2/40">
-      <svg aria-label={`Phoenix SOL mark in USD. Strike $${strike}.`} role="img" viewBox="0 0 100 100" preserveAspectRatio="none" className="h-full w-full">
-        {[8, 50, 92].map(v => <path key={v} d={`M0 ${v}H100`} stroke="var(--color-line)" vectorEffect="non-scaling-stroke" />)}
-        <path d={`${line} V100 H0Z`} fill="var(--color-accent)" opacity=".07" />
-        <path d={line} fill="none" stroke="var(--color-accent)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
-        <path d={`M0 ${y(strike)}H100`} stroke="var(--color-dim)" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
-        {expiry && end === expiry * 1000 && <path d="M99.8 0V100" stroke="var(--color-dim)" strokeDasharray="3 4" vectorEffect="non-scaling-stroke" />}
-      </svg>
-      <span className="num absolute right-1 -translate-y-1/2 bg-panel px-1 text-[11px] text-dim" style={{top: `${y(strike)}%`}}>Strike ${strike}</span>
+      <div className="num text-sm text-ink">${p.v.toFixed(3)}</div>
     </div>
-    </div>
-    <div className="num mt-2 ml-14 flex justify-between text-[10px] text-dim"><span>{utc(first.time)}</span><span>{utc(end)} UTC</span></div>
-    <p className="mt-3 text-xs text-dim">5 min marks · USD{expiry && ` · Expiry ${utc(expiry * 1000)} UTC`}</p>
-  </div>;
+  );
 }

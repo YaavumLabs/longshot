@@ -14,8 +14,8 @@ export function NavLinks() {
             key={i.href}
             href={i.href}
             aria-current={active ? "page" : undefined}
-            className={`rounded px-2.5 py-1.5 text-sm transition-colors ${
-              active ? "bg-panel-2 text-ink" : "text-dim hover:text-ink"
+            className={`nav-word flex h-full items-center text-[15px] font-medium whitespace-nowrap transition-colors duration-150 ${
+              active ? "text-ink" : "text-dim hover:text-ink"
             }`}
           >
             {i.label}

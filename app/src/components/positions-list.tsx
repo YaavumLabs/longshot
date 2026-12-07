@@ -72,17 +72,17 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
   const tradable = state && perp?.status === 0 ? !state.resolved && !state.expired : false;
 
   return (
-    <Panel title="Your positions" right={ready ? <span className="num text-[11px] text-faint">refreshes every 30 s</span> : null}>
+    <Panel title="Your positions" right={ready ? <span className="text-[13px] text-faint">Refreshes every 30 s</span> : null}>
       {listingReason || !owner ? (
-        <p className="px-4 py-6 text-sm text-faint">{listingReason ?? wallet.error ?? "Connecting burner wallet…"}</p>
+        <Empty>{listingReason ?? wallet.error ?? "Connecting burner wallet…"}</Empty>
       ) : positions.loading ? (
-        <p className="px-4 py-6 text-sm text-faint">Loading positions…</p>
+        <Empty>Loading positions…</Empty>
       ) : positions.error ? (
         <div className="p-4">
           <Notice tone="short">{positions.error}</Notice>
         </div>
       ) : !positions.data?.length ? (
-        <p className="px-4 py-6 text-sm text-faint">No open positions on this market.</p>
+        <Empty>No open positions on this market. Open one from the ticket.</Empty>
       ) : (
         <ul className="divide-y divide-line">
           {positions.data.map((pos) => {
@@ -91,8 +91,8 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
             const id = pos.publicKey.toBase58();
             const up = mk ? mk.pnl >= 0 : true;
             return (
-              <li key={id} className="grid gap-3 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
+              <li key={id} className="grid gap-4 px-4 py-4 sm:grid-cols-[1fr_auto] sm:items-center">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
                   <Cell label="Side">
                     <span className={pos.side === "long" ? "text-long" : "text-short"}>
                       {pos.side === "long" ? "Long" : "Short"} {lev.toFixed(1)}x
@@ -102,7 +102,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                   <Cell label={`Entry → now (${pos.side === "long" ? "YES" : "NO"})`}>
                     {fmtPrice(pos.entryPrice)} → {mk ? fmtPrice(mk.sideSpot) : "—"}
                   </Cell>
-                  <Cell label="Liq. at YES">
+                  <Cell label="Liquidation (YES)">
                     <span className={mk?.liquidatable ? "text-short" : ""}>{mk ? fmtPct(mk.liqProb) : "—"}</span>
                   </Cell>
                   <Cell label={mk?.closeOut != null ? "PnL (if closed now)" : "Marked PnL"}>
@@ -114,8 +114,8 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                   <Cell label="Tokens">{fmtUsdc(pos.tokens)}</Cell>
                   <Cell label="Debt">{fmtUsdc(pos.debt)}</Cell>
                   <Cell label="Account">
-                    <a className="hover:text-ink" href={solscanAccountUrl(id, "devnet")} target="_blank" rel="noreferrer">
-                      {id.slice(0, 4)}…{id.slice(-4)} ↗
+                    <a className="link hover:text-ink" href={solscanAccountUrl(id, "devnet")} target="_blank" rel="noreferrer">
+                      {id.slice(0, 4)}…{id.slice(-4)}
                     </a>
                   </Cell>
                 </div>
@@ -125,7 +125,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                       type="button"
                       disabled={busy !== null || !wallet.provider}
                       onClick={() => act(pos, "close")}
-                      className="rounded-md border border-line-strong px-3 py-1.5 text-xs text-ink hover:border-dim disabled:opacity-50"
+                      className="btn h-10 rounded-md border border-line-strong px-4 text-sm font-medium text-ink hover:border-dim hover:bg-panel-2 disabled:opacity-50"
                     >
                       {busy === id ? "Closing…" : "Close"}
                     </button>
@@ -134,14 +134,14 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                       type="button"
                       disabled={busy !== null || !wallet.provider}
                       onClick={() => act(pos, "settle")}
-                      className="rounded-md border border-accent/40 px-3 py-1.5 text-xs text-accent hover:bg-accent-deep/40 disabled:opacity-50"
+                      className="btn h-10 rounded-md border border-accent/40 px-4 text-sm font-medium text-accent hover:bg-accent-deep/40 disabled:opacity-50"
                     >
                       {busy === id ? "Settling…" : "Settle"}
                     </button>
-                  ) : <span className="text-xs text-faint">{state ? "Awaiting settlement" : "Market data unavailable"}</span>}
+                  ) : <span className="text-[13px] text-faint">{state ? "Awaiting settlement" : "Market data unavailable"}</span>}
                 </div>
                 {mk?.liquidatable && (
-                  <p className="text-[11px] text-short sm:col-span-2">Below maintenance: a keeper can liquidate this position.</p>
+                  <p className="text-[13px] text-short sm:col-span-2">Below maintenance: a keeper can liquidate this position.</p>
                 )}
               </li>
             );
@@ -155,8 +155,8 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
             {msg.sig && (
               <>
                 {" · "}
-                <a className="underline" href={solscanTxUrl(msg.sig, "devnet")} target="_blank" rel="noreferrer">
-                  view tx ↗
+                <a className="link" href={solscanTxUrl(msg.sig, "devnet")} target="_blank" rel="noreferrer">
+                  View transaction
                 </a>
               </>
             )}
@@ -170,8 +170,12 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
 function Cell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] uppercase tracking-wider text-faint">{label}</div>
+      <div className="text-[13px] text-faint">{label}</div>
       <div className="num truncate text-sm text-ink">{children}</div>
     </div>
   );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="px-4 py-8 text-center text-sm text-faint">{children}</p>;
 }
