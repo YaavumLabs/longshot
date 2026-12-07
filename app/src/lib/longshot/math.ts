@@ -1,0 +1,330 @@
+/**
+ * Longshot trade-ticket and PnL math (pure; no chain calls).
+ *
+ * Units: token / USDC amounts are RAW 6-dp integers (1_000_000 = 1 mUSDC or
+ * 1 YES/NO token). Prices and probabilities are floats in [0, 1].
+ *
+ *   notional = collateral × leverage
+ *   debt     = collateral × (leverage − 1)                (lent by the LP pool)
+ *   tokens   = quoteSwap(m, long ? usdcToYes : usdcToNo, notional).out   (2% fee included)
+ *   s        = side price: YES price p for a long, (1 − p) for a short
+ *   equity   = tokens × s − debt
+ *   s_liq    = debt / (tokens × (1 − mm))   → long p_liq = s_liq, short p_liq = 1 − s_liq
+ */
+import type { BN } from "@anchor-lang/core";
+import type { MarketAccount, SwapDirection } from "@pm-amm/sdk";
+import { marketState, minOutput, quoteSwap } from "@/lib/pm-amm-kit/pm-amm-helpers";
+
+/** Base margin estimate for previews before market configuration is available. */
+export const MAINTENANCE_MARGIN = 0.05;
+/** pm-AMM swap fee on the USDC leg, charged on entry AND on exit. */
+export const PM_AMM_FEE_RATE = 0.02;
+export const MIN_LEVERAGE = 2;
+export const MAX_LEVERAGE = 5;
+export const LEVERAGE_STEP = 0.5;
+/** Default slippage tolerance for minTokensOut / minUsdcOut. */
+export const DEFAULT_SLIPPAGE_BPS = 100;
+/** On-chain price scale: 1_000_000 = 1.0 (YES price / entry price / TWAP). */
+export const PRICE_SCALE = 1_000_000;
+export const USDC_SCALE = 1_000_000;
+
+export type Side = "long" | "short";
+
+export const buyDirection = (side: Side): SwapDirection => (side === "long" ? "usdcToYes" : "usdcToNo");
+export const sellDirection = (side: Side): SwapDirection => (side === "long" ? "yesToUsdc" : "noToUsdc");
+
+/** Price of the token the side holds: YES for long, NO for short. */
+export const sidePrice = (yesPrice: number, side: Side) => (side === "long" ? yesPrice : 1 - yesPrice);
+/** Convert a side price back to a YES probability. */
+export const sidePriceToProb = (s: number, side: Side) => (side === "long" ? s : 1 - s);
+
+/** 5x → 50_000 (u16 basis points used by `openPosition`). */
+export const leverageToBps = (leverage: number) => Math.round(leverage * 10_000);
+export const bpsToLeverage = (bps: number) => bps / 10_000;
+
+export function clampLeverage(lev: number): number {
+  if (!Number.isFinite(lev)) return MIN_LEVERAGE;
+  return Math.min(MAX_LEVERAGE, Math.max(MIN_LEVERAGE, lev));
+}
+
+/** Side price at which the position hits maintenance: debt / (tokens × (1 − mm)). */
+export function liquidationSidePrice(debt: number, tokens: number, mm = MAINTENANCE_MARGIN): number {
+  if (tokens <= 0) return Number.POSITIVE_INFINITY;
+  return debt / (tokens * (1 - mm));
+}
+
+/** Liquidation level expressed as a YES probability. */
+export function liquidationProb(debt: number, tokens: number, side: Side, mm = MAINTENANCE_MARGIN): number {
+  return sidePriceToProb(liquidationSidePrice(debt, tokens, mm), side);
+}
+
+export interface OneXQuote {
+  /** YES/NO tokens bought with `collateral` straight on pm-AMM. */
+  tokens: number;
+  /** Average side price paid, fee included. */
+  entryPrice: number;
+  /** Profit if the side wins at expiry (each token redeems for 1 mUSDC). */
+  profitIfWin: number;
+}
+
+export interface TicketQuote {
+  side: Side;
+  leverage: number;
+  leverageBps: number;
+  /** Raw 6-dp amounts. */
+  collateral: number;
+  notional: number;
+  debt: number;
+  tokens: number;
+  minTokensOut: number;
+  /** Current YES price and side price (0..1). */
+  yesPrice: number;
+  sideSpot: number;
+  /** Average side price paid = notional / tokens (fee + price impact included). */
+  entryPrice: number;
+  /** Entry expressed as a YES probability. */
+  entryProb: number;
+  /** entryPrice / sideSpot − 1 (fee + impact vs spot). */
+  costVsSpot: number;
+  /** 2% pm-AMM fee on the entry swap (raw). */
+  entryFee: number;
+  /** Estimated 2% pm-AMM fee on the exit swap at today's price (raw). */
+  exitFeeEstimate: number;
+  totalFeesEstimate: number;
+  /** Equity marked at spot right after opening: tokens × s − debt (raw). */
+  equityAtSpot: number;
+  /** Liquidation side price and the same level as a YES probability. */
+  liqSidePrice: number;
+  liqProb: number;
+  /** How far the YES probability can move against you before liquidation (prob points). */
+  liqDistance: number;
+  /** Already at/below maintenance at entry: the program would reject or liquidate it. */
+  instantlyLiquidatable: boolean;
+  /** The most you can lose (raw) = collateral. */
+  maxLoss: number;
+  /** If the side wins at expiry: tokens redeem at 1, repay debt. */
+  payoutIfWin: number;
+  profitIfWin: number;
+  oneX: OneXQuote;
+}
+
+export interface TicketInput {
+  market: MarketAccount;
+  side: Side;
+  /** Raw 6-dp collateral. */
+  collateral: number;
+  leverage: number;
+  /** Unix seconds. Pass it explicitly from client state (no Date.now during render). */
+  now: number;
+  slippageBps?: number;
+  mm?: number;
+}
+
+/**
+ * Full trade-ticket quote. Throws if the market is expired or resolved
+ * (pm-AMM accepts no swaps then).
+ */
+export function quoteTicket(input: TicketInput): TicketQuote {
+  const { market, side, now } = input;
+  const leverage = clampLeverage(input.leverage);
+  const mm = input.mm ?? MAINTENANCE_MARGIN;
+  const collateral = Math.max(0, Math.floor(input.collateral));
+  const notional = Math.floor(collateral * leverage);
+  const debt = notional - collateral;
+
+  const state = marketState(market, now);
+  const yesPrice = state.price;
+  const sideSpot = sidePrice(yesPrice, side);
+
+  const q = quoteSwap(market, buyDirection(side), notional, now);
+  const tokens = q.out;
+  const entryPrice = tokens > 0 ? notional / tokens : 0;
+  const entryFee = q.fee;
+  const exitFeeEstimate = Math.floor(tokens * sideSpot * PM_AMM_FEE_RATE);
+
+  const liqSidePrice = liquidationSidePrice(debt, tokens, mm);
+  const liqProb = sidePriceToProb(liqSidePrice, side);
+  const liqDistance = side === "long" ? yesPrice - liqProb : liqProb - yesPrice;
+
+  const one = quoteSwap(market, buyDirection(side), collateral, now);
+
+  return {
+    side,
+    leverage,
+    leverageBps: leverageToBps(leverage),
+    collateral,
+    notional,
+    debt,
+    tokens,
+    minTokensOut: minOutput(q, input.slippageBps ?? DEFAULT_SLIPPAGE_BPS),
+    yesPrice,
+    sideSpot,
+    entryPrice,
+    entryProb: sidePriceToProb(entryPrice, side),
+    costVsSpot: sideSpot > 0 && entryPrice > 0 ? entryPrice / sideSpot - 1 : 0,
+    entryFee,
+    exitFeeEstimate,
+    totalFeesEstimate: entryFee + exitFeeEstimate,
+    equityAtSpot: Math.floor(tokens * sideSpot) - debt,
+    liqSidePrice,
+    liqProb,
+    liqDistance,
+    instantlyLiquidatable: !(liqSidePrice < sideSpot),
+    maxLoss: collateral,
+    payoutIfWin: tokens - debt,
+    profitIfWin: tokens - debt - collateral,
+    oneX: {
+      tokens: one.out,
+      entryPrice: one.out > 0 ? collateral / one.out : 0,
+      profitIfWin: one.out - collateral,
+    },
+  };
+}
+
+// ---- positions ------------------------------------------------------------
+
+export interface PositionLike {
+  side: Side;
+  /** Raw 6-dp amounts. */
+  collateral: number;
+  debt: number;
+  tokens: number;
+  /** Side price at entry (0..1). */
+  entryPrice: number;
+}
+
+export interface RiskConfig {
+  taperTimeLeftBps: number[];
+  taperMaintenanceBps: number[];
+  taperMaxLeverageBps: number[];
+  maxStalenessSecs: number;
+  minCollateral: BN;
+  oiCapBps: number;
+  positionCapBps: number;
+}
+
+export function riskBand(config: RiskConfig, market: { startTs: number; endTs: number }, now: number) {
+  const left = Math.max(0, market.endTs - now);
+  const leftBps = Math.floor(10_000 * left / Math.max(1, market.endTs - market.startTs));
+  const band = config.taperTimeLeftBps.findIndex(threshold => leftBps > threshold);
+  const index = band < 0 ? config.taperTimeLeftBps.length : band;
+  return { mm: config.taperMaintenanceBps[index] / 10_000, maxLeverage: config.taperMaxLeverageBps[index] / 10_000 };
+}
+
+export interface PositionMark {
+  yesPrice: number;
+  sideSpot: number;
+  /** tokens × s (raw). */
+  markValue: number;
+  /** USDC from selling all tokens now (2% fee + impact), or null if the market cannot trade. */
+  closeOut: number | null;
+  /** tokens × s − debt. */
+  equityMark: number;
+  /** closeOut − debt (what you would actually receive). */
+  equityClose: number | null;
+  /** PnL vs collateral, using closeOut when available, else the mark. */
+  pnl: number;
+  pnlPct: number;
+  liqSidePrice: number;
+  liqProb: number;
+  /** equity < mm × value at the current mark. */
+  liquidatable: boolean;
+  /** The pm-AMM market resolved; null while open. */
+  won: boolean | null;
+}
+
+export function markPosition(
+  market: MarketAccount,
+  pos: PositionLike,
+  now: number,
+  mm = MAINTENANCE_MARGIN,
+  twap?: number,
+): PositionMark {
+  const state = marketState(market, now);
+  const yesPrice = state.price;
+  const sideSpot = sidePrice(yesPrice, pos.side);
+  const riskPrice = state.resolved ? sideSpot : sidePrice(twap ?? yesPrice, pos.side);
+  const markValue = Math.floor(pos.tokens * riskPrice);
+  let closeOut: number | null = null;
+  if (!state.resolved && !state.expired && pos.tokens > 0) {
+    try {
+      closeOut = quoteSwap(market, sellDirection(pos.side), pos.tokens, now).out;
+    } catch {
+      closeOut = null;
+    }
+  }
+  const equityMark = markValue - pos.debt;
+  const equityClose = closeOut === null ? null : closeOut - pos.debt;
+  const pnl = Math.max(0, equityClose ?? equityMark) - pos.collateral;
+  const liqSidePrice = liquidationSidePrice(pos.debt, pos.tokens, mm);
+  const won = state.winner === null ? null : (state.winner === "yes") === (pos.side === "long");
+  return {
+    yesPrice,
+    sideSpot,
+    markValue,
+    closeOut,
+    equityMark,
+    equityClose,
+    pnl,
+    pnlPct: pos.collateral > 0 ? pnl / pos.collateral : 0,
+    liqSidePrice,
+    liqProb: sidePriceToProb(liqSidePrice, pos.side),
+    liquidatable: !state.resolved && !state.expired && equityMark < mm * markValue,
+    won,
+  };
+}
+
+/** `minUsdcOut` for closing: the exit-swap quote minus slippage. */
+export function minUsdcOutForClose(
+  market: MarketAccount,
+  pos: Pick<PositionLike, "side" | "tokens">,
+  now: number,
+  slippageBps = DEFAULT_SLIPPAGE_BPS,
+): number {
+  const q = quoteSwap(market, sellDirection(pos.side), pos.tokens, now);
+  return minOutput(q, slippageBps);
+}
+
+// ---- Shield sizing --------------------------------------------------------
+
+/**
+ * Smallest collateral (raw, rounded up to 0.01) whose `profitIfWin` reaches
+ * `targetProfit` (raw) at `leverage`. Profit grows with size until price
+ * impact eats it, so: double until the target is reached (or profit starts
+ * falling = unreachable), then bisect. Null when unreachable on this market.
+ */
+export function collateralForTargetProfit(
+  market: MarketAccount,
+  side: Side,
+  leverage: number,
+  targetProfit: number,
+  now: number,
+  maxCollateral = 100_000 * USDC_SCALE,
+): number | null {
+  if (!(targetProfit > 0)) return null;
+  const profit = (c: number) => {
+    try {
+      return quoteTicket({ market, side, collateral: c, leverage, now }).profitIfWin;
+    } catch {
+      return Number.NEGATIVE_INFINITY;
+    }
+  };
+  let lo = 0;
+  let hi = USDC_SCALE;
+  let prev = Number.NEGATIVE_INFINITY;
+  for (;;) {
+    if (hi > maxCollateral) return null;
+    const p = profit(hi);
+    if (p >= targetProfit) break;
+    if (p <= prev) return null; // past the peak: this market is too thin for that payout
+    prev = p;
+    lo = hi;
+    hi *= 2;
+  }
+  for (let i = 0; i < 40 && hi - lo > USDC_SCALE / 100; i++) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (profit(mid) >= targetProfit) hi = mid;
+    else lo = mid;
+  }
+  return Math.ceil(hi / 10_000) * 10_000;
+}
