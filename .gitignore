@@ -30,3 +30,6 @@ bots/data/
 Thumbs.db
 .vscode/
 .idea/
+
+# Design-kit build and check output (taste skill)
+.taste-skill/

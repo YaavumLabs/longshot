@@ -4,7 +4,7 @@ import { use, useCallback, useEffect, useMemo, useState } from "react";
 import { PublicKey } from "@solana/web3.js";
 import { decodeName, solscanAccountUrl } from "@pm-amm/sdk";
 import { POLL_MS } from "@/config/env";
-import { findListedMarket } from "@/config/markets";
+import { findListedMarket, parseStrike } from "@/config/markets";
 import { useLongshotStatus } from "@/hooks/use-longshot-status";
 import { useMarkets } from "@/hooks/use-markets";
 import { useNow } from "@/hooks/use-now";
@@ -15,9 +15,13 @@ import { fmtNum, fmtPct, fmtTimeLeft, fmtUsdc, shortAddr } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { addSample, usePriceSamples } from "@/lib/price-samples";
 import { PositionsList } from "./positions-list";
+import { Probability } from "./probability";
+import { SolChart } from "./sol-chart";
+import { fairProbability } from "@/lib/fair";
+import { usePhoenix } from "@/hooks/use-phoenix";
 import { PriceChart } from "./price-chart";
 import { TradeTicket, type TicketPrefill } from "./trade-ticket";
-import { LiveBadge, Notice, Panel, Row } from "./ui";
+import { GapChip, LiveBadge, Notice, Panel, Row, Segmented, Stat, Tick } from "./ui";
 import { useWallet } from "./wallet-provider";
 
 type SearchParams = Record<string, string | string[] | undefined>;
@@ -43,6 +47,13 @@ function parsePrefill(sp: SearchParams): TicketPrefill & { from?: string } {
   };
 }
 
+function fmtExpiry(ts: number) {
+  const d = new Date(ts * 1000);
+  const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  return `${date}, ${time} UTC`;
+}
+
 export function MarketView({ params, searchParams }: Props) {
   const { pm } = use(params);
   const sp = use(searchParams);
@@ -59,8 +70,8 @@ export function MarketView({ params, searchParams }: Props) {
     return (
       <div className="space-y-4">
         <Notice tone="short">“{pm}” is not a valid market address.</Notice>
-        <Link href="/" className="text-sm text-dim underline">
-          ← Back to markets
+        <Link href="/markets" className="link text-sm text-dim">
+          Back to markets
         </Link>
       </div>
     );
@@ -78,7 +89,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
   const { connection } = useWallet();
   const state = market && now ? marketState(market, now) : null;
 
-  // Collect a price sample per successful poll (drives the chart).
+  // Collect a price sample per successful poll (drives the odds chart).
   const price = market ? marketState(market, Math.floor((markets.updatedAt ?? 0) / 1000) || 1).price : null;
   useEffect(() => {
     if (price !== null && markets.updatedAt) addSample(pm, markets.updatedAt, price);
@@ -90,9 +101,17 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
   const marketSnapshot = snapshot.data;
   const perp = marketSnapshot?.perp;
   const band = snapshot.data && now ? riskBand(snapshot.data.config.params, snapshot.data.perp, now) : null;
-  const listingReason = !status ? "Checking Longshot configuration…" : !status.ready ? status.reason
-    : snapshot.loading ? "Checking the Longshot listing…" : snapshot.error ? `Could not load Longshot market: ${snapshot.error}`
-    : !perp ? "This pm-AMM market is not listed on Longshot." : null;
+  const listingReason = !status
+    ? "Checking Longshot configuration…"
+    : !status.ready
+      ? status.reason
+      : snapshot.loading
+        ? "Checking the Longshot listing…"
+        : snapshot.error
+          ? `Could not load Longshot market: ${snapshot.error}`
+          : !perp
+            ? "This pm-AMM market is not listed on Longshot."
+            : null;
 
   const [liq, setLiq] = useState<{ p: number | null; side: Side }>({ p: null, side: "long" });
   const onLiquidationLevel = useCallback((p: number | null, side: Side) => {
@@ -102,119 +121,161 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
   const onOpened = useCallback(() => setNonce((n) => n + 1), []);
 
   const name = market ? decodeName(market.name) : null;
-  const title = listed?.label ?? name ?? shortAddr(pm);
+  const label = listed?.label ?? name ?? shortAddr(pm);
+  const question = label.split(" · ")[0];
+  const parsed = listed?.strike ? listed : parseStrike(name ?? label);
+  const strike = parsed.direction === "above" ? parsed.strike : null;
+  const feed = usePhoenix(strike !== null);
+  const expiry = market?.endTs.toNumber();
+  const fair = !state?.resolved ? fairProbability(feed.latest, strike, feed.vol, now, expiry) : null;
   const notFound = !markets.loading && markets.data && market === null;
+  const [tab, setTab] = useState<"sol" | "odds">(strike !== null ? "sol" : "odds");
+  const showSol = tab === "sol" && strike !== null;
 
   return (
-    <div className="flex flex-col gap-5">
-      <div className="flex flex-col gap-1">
-        <Link href="/" className="text-xs text-faint hover:text-dim">
-          ← Markets
-        </Link>
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <div className="min-w-0">
-            <h1 className="text-xl font-semibold tracking-tight sm:text-2xl">{title}</h1>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-faint">
-              {name && name !== title && <span className="text-dim">{name}</span>}
-              <a
-                href={solscanAccountUrl(pm, "devnet")}
-                target="_blank"
-                rel="noreferrer"
-                className="num hover:text-dim"
-              >
-                {shortAddr(pm, 6)} on Solscan ↗
-              </a>
-              {!listed && <span className="text-accent">not in the listed set</span>}
-            </div>
-          </div>
-          <div className="flex items-end gap-6">
-            <BigStat label="YES" value={state ? fmtPct(state.price) : "—"} tone="long" />
-            <BigStat label="NO" value={state ? fmtPct(1 - state.price) : "—"} tone="short" />
-            <BigStat
-              label={state?.resolved ? "Resolved" : "Ends in"}
-              value={state ? (state.resolved ? (state.winner?.toUpperCase() ?? "—") : fmtTimeLeft(state.secondsLeft)) : "—"}
-            />
+    <div className="flex flex-col gap-6">
+      <div className="enter flex flex-col gap-3">
+        <nav aria-label="Breadcrumb" className="text-[13px] text-faint">
+          <Link href="/markets" className="link hover:text-dim">
+            Markets
+          </Link>
+          <span className="mx-2" aria-hidden="true">
+            /
+          </span>
+          <span className="text-dim">{question}</span>
+        </nav>
+        <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+          <h1 className="ls-display text-[30px] leading-[1.08] sm:text-[40px]">
+            {question}
+            {expiry && <span className="text-dim"> at {fmtExpiry(expiry)}</span>}
+          </h1>
+          <div className="flex flex-wrap items-center gap-2 text-[13px]">
+            <Chip tone={state?.resolved ? "dim" : state?.expired ? "accent" : "long"}>
+              {state ? (state.resolved ? `Resolved ${state.winner?.toUpperCase() ?? ""}` : state.expired ? "Expired" : "Trading") : "Loading"}
+            </Chip>
+            <Chip tone={perp ? "accent" : "dim"}>{perp ? "Listed on Longshot" : status?.ready === false ? "Longshot not deployed" : "Not listed"}</Chip>
+            <a href={solscanAccountUrl(pm, "devnet")} target="_blank" rel="noreferrer" className="num link text-faint hover:text-dim">
+              {shortAddr(pm, 6)} on Solscan
+            </a>
           </div>
         </div>
       </div>
 
-      {notFound && <Notice tone="short">No pm-AMM market at this address on devnet.</Notice>}
-      {prefill.from === "shield" && (
-        <Notice>
-          Pre-filled by Shield. Check the size and the liquidation level before you open it.
-        </Notice>
-      )}
-
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="flex min-w-0 flex-col gap-5">
-          <Panel title="YES price" right={<LiveBadge updatedAt={markets.updatedAt} error={markets.error} />}>
-            <div className="p-4">
-              <PriceChart samples={samples} price={state?.price ?? null} liqProb={liq.p} liqTone={liq.side} />
-            </div>
-          </Panel>
-
-          <div className="grid gap-5 md:grid-cols-2">
-            <Panel title="pm-AMM market">
-              <div className="px-4 py-2">
-                <Row label="YES / NO price" value={state ? `${state.price.toFixed(4)} / ${(1 - state.price).toFixed(4)}` : "—"} />
-                <Row label="Liquidity (L_eff)" value={state ? fmtNum(state.lEff / 1_000_000, 0) : "—"} hint="decays as √(T−t)" />
-                <Row label="Swap fee" value="2% on the USDC leg" />
-                <Row label="Status" value={state ? (state.resolved ? "resolved" : state.expired ? "expired" : "trading") : "—"} />
-              </div>
-            </Panel>
-            <Panel title="Longshot perp market">
-              <div className="px-4 py-2">
-                {!status ? (
-                  <p className="py-2 text-xs text-faint">Checking…</p>
-                ) : !status.ready ? (
-                  <p className="py-2 text-xs leading-relaxed text-faint">{status.reason}</p>
-                ) : snapshot.loading ? (
-                  <p className="py-2 text-xs text-faint">Loading…</p>
-                ) : snapshot.error ? (
-                  <p className="py-2 text-xs text-short">{snapshot.error}</p>
-                ) : !marketSnapshot || !perp ? (
-                  <p className="py-2 text-xs text-faint">This pm-AMM market is not listed on Longshot.</p>
-                ) : (
-                  <>
-                    <Row label="Pool borrowed" value={fmtUsdc(marketSnapshot.borrowed)} />
-                    <Row label="TWAP (YES)" value={fmtPct(perp.twap, 2)} />
-                    <Row label="Long notional" value={fmtUsdc(perp.longNotional)} tone="long" />
-                    <Row label="Short notional" value={fmtUsdc(perp.shortNotional)} tone="short" />
-                    <Row label="Status" value={perp.status === 1 ? "settled" : "active"} />
-                  </>
-                )}
-              </div>
-            </Panel>
-          </div>
-
-          <PositionsList perp={perp} market={market} now={now} mm={band?.mm} listingReason={listingReason} nonce={nonce} />
+      <div aria-label="Market statistics" className="app-card enter-2 flex overflow-x-auto px-5 py-4 [scrollbar-width:none]">
+        <div className="flex divide-x divide-white/[0.08]">
+          <Stat label="YES" tone="long" value={<Tick value={state?.price}><Probability value={state?.price} /></Tick>} />
+          <Stat label="NO" tone="short" value={<Probability value={state ? 1 - state.price : null} />} />
+          {strike !== null && <Stat label="Fair value" tone="accent" value={<Probability value={fair} />} />}
+          {strike !== null && <Stat label="Gap" value={<GapChip price={state?.price} fair={fair} />} />}
+          {perp && <Stat label="Mark (TWAP)" value={<Probability value={perp.twap} />} />}
+          <Stat
+            label={state?.resolved ? "Resolved" : "Closes in"}
+            value={state?.resolved ? (state.winner?.toUpperCase() ?? "—") : fmtTimeLeft(state?.secondsLeft)}
+          />
+          {perp && marketSnapshot && (
+            <>
+              <Stat label="Long open interest" value={fmtUsdc(perp.longNotional)} sub="mUSDC" />
+              <Stat label="Short open interest" value={fmtUsdc(perp.shortNotional)} sub="mUSDC" />
+              <Stat label="Lending pool" value={fmtUsdc(marketSnapshot.liquidity)} sub="mUSDC" />
+            </>
+          )}
         </div>
+      </div>
 
-        <div className="lg:sticky lg:top-20 lg:self-start">
+      {notFound && <Notice tone="short">No pm-AMM market at this address on devnet.</Notice>}
+      {prefill.from === "shield" && <Notice>Pre-filled by Shield. Check the size and the liquidation level before you open it.</Notice>}
+
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_404px]">
+        <div className="enter-3 lg:sticky lg:top-[calc(var(--nav)+24px)] lg:col-start-2 lg:row-start-1 lg:self-start">
           <TradeTicket
             pmMarket={pubkey}
             market={market}
             now={now}
             snapshot={snapshot.data}
             band={band}
+            fair={fair}
             unavailable={listingReason ?? markets.error ?? (notFound ? "No pm-AMM market at this address." : null)}
             prefill={prefill}
             onLiquidationLevel={onLiquidationLevel}
             onOpened={onOpened}
           />
         </div>
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-1">
+          <Panel
+            title={
+              strike !== null ? (
+                <Segmented
+                  label="Chart"
+                  size="sm"
+                  value={tab}
+                  onChange={setTab}
+                  options={[
+                    { value: "sol", label: "SOL price" },
+                    { value: "odds", label: "YES odds" },
+                  ]}
+                />
+              ) : (
+                <h2 className="text-sm font-medium">YES odds</h2>
+              )
+            }
+            right={<LiveBadge updatedAt={showSol ? feed.updatedAt : markets.updatedAt} error={showSol ? feed.error : markets.error} />}
+          >
+            <div className="p-5">
+              {showSol ? (
+                <SolChart candles={feed.data} strike={strike!} expiry={expiry} error={feed.error} />
+              ) : (
+                <PriceChart samples={samples} price={state?.price ?? null} fair={fair} liqProb={liq.p} liqTone={liq.side} />
+              )}
+            </div>
+            {strike !== null && (
+              <div className="border-t border-white/[0.07] px-5 py-3.5 text-[13px] leading-relaxed text-dim">
+                Resolves YES if the Phoenix SOL mark, the close of the last 1-minute candle that opened before the end time, is above ${strike}.
+              </div>
+            )}
+          </Panel>
+
+          <PositionsList perp={perp} market={market} now={now} mm={band?.mm} listingReason={listingReason} nonce={nonce} />
+
+          <Panel title="Market details">
+            <div className="grid gap-x-10 px-5 py-4 md:grid-cols-2">
+              <div>
+                <h3 className="label mb-1">pm-AMM</h3>
+                <Row label="YES / NO price" value={state ? `${state.price.toFixed(4)} / ${(1 - state.price).toFixed(4)}` : "—"} />
+                <Row label="Liquidity (L_eff)" value={state ? fmtNum(state.lEff / 1_000_000, 0) : "—"} hint="decays as √(T−t)" />
+                <Row label="Swap fee" value="2% on the USDC leg" />
+                <Row label="Status" value={state ? (state.resolved ? "Resolved" : state.expired ? "Expired" : "Trading") : "—"} />
+              </div>
+              <div className="mt-4 border-t border-line pt-3 md:mt-0 md:border-t-0 md:pt-0">
+                <h3 className="label mb-1">Longshot</h3>
+                {!status ? (
+                  <p className="py-1.5 text-[13px] text-faint">Checking…</p>
+                ) : !status.ready ? (
+                  <p className="py-1.5 text-[13px] leading-relaxed text-faint">{status.reason}</p>
+                ) : snapshot.loading ? (
+                  <p className="py-1.5 text-[13px] text-faint">Loading…</p>
+                ) : snapshot.error ? (
+                  <p className="py-1.5 text-[13px] text-short">{snapshot.error}</p>
+                ) : !marketSnapshot || !perp ? (
+                  <p className="py-1.5 text-[13px] text-faint">This pm-AMM market is not listed on Longshot.</p>
+                ) : (
+                  <>
+                    <Row label="Pool borrowed" value={fmtUsdc(marketSnapshot.borrowed)} />
+                    <Row label="TWAP (YES)" value={fmtPct(perp.twap, 2)} />
+                    <Row label="Max leverage now" value={band?.maxLeverage ? `${band.maxLeverage}x` : "Close-only"} />
+                    <Row label="Maintenance margin" value={band ? fmtPct(band.mm) : "—"} />
+                    <Row label="Status" value={perp.status === 1 ? "Settled" : "Active"} />
+                  </>
+                )}
+              </div>
+            </div>
+          </Panel>
+        </div>
       </div>
     </div>
   );
 }
 
-function BigStat({ label, value, tone }: { label: string; value: string; tone?: "long" | "short" }) {
-  return (
-    <div className="text-right">
-      <div className="text-[10px] uppercase tracking-wider text-faint">{label}</div>
-      <div className={`num text-xl font-semibold sm:text-2xl ${tone === "long" ? "text-long" : tone === "short" ? "text-short" : "text-ink"}`}>
-        {value}
-      </div>
-    </div>
-  );
+function Chip({ children, tone }: { children: React.ReactNode; tone: "long" | "accent" | "dim" }) {
+  const cls = tone === "long" ? "text-long" : tone === "accent" ? "text-accent" : "text-dim";
+  return <span className={`app-pill ${cls}`}>{children}</span>;
 }

@@ -1,21 +1,37 @@
 @import "tailwindcss";
 
-/* Longshot: dark trading-terminal palette (dark only). */
+/*
+ * Longshot. One palette for the landing page and the trading app:
+ * ground #060706, surface #0c0e0c, ink #e7edf3, muted #8d99a6, accent #c8f94b (volt).
+ * Geist / Geist Mono in the app (sharp radius 4 / 6 / 8), Sora headlines on the landing page.
+ * Long and short are product state, not decoration.
+ */
 @theme {
-  --color-bg: #07090c;
-  --color-panel: #0c1016;
-  --color-panel-2: #111720;
-  --color-line: #1a222c;
-  --color-line-strong: #283340;
+  --color-bg: #060706;
+  --color-panel: #0c0e0c;
+  --color-panel-2: #121512;
+  --color-panel-3: #181c18;
+  --color-line: #1c211c;
+  --color-line-strong: #2c342c;
   --color-ink: #e7edf3;
   --color-dim: #8d99a6;
-  --color-faint: #5a6672;
+  --color-faint: #6b7784;
   --color-long: #2fd08a;
   --color-long-deep: #0f3d2a;
   --color-short: #ff5873;
   --color-short-deep: #45141f;
-  --color-accent: #f5b83d;
-  --color-accent-deep: #3d2e0d;
+  --color-accent: #c8f94b;
+  --color-accent-deep: #2b3a0a;
+
+  --radius-xs: 2px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+
+  --ease-ui: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-travel: cubic-bezier(0.65, 0, 0.35, 1);
+  --ease-enter: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @theme inline {
@@ -25,6 +41,7 @@
 
 :root {
   color-scheme: dark;
+  --nav: 64px;
 }
 
 html {
@@ -32,53 +49,224 @@ html {
 }
 
 body {
-  background:
-    radial-gradient(1200px 500px at 70% -10%, rgb(245 184 61 / 0.06), transparent 60%),
-    var(--color-bg);
+  background: var(--color-bg);
   color: var(--color-ink);
+  font-feature-settings: "ss01", "cv11";
 }
 
-/* Faint terminal grid behind panels. */
-.grid-bg {
-  background-image:
-    linear-gradient(to right, rgb(255 255 255 / 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(255 255 255 / 0.025) 1px, transparent 1px);
-  background-size: 24px 24px;
-}
-
+/* Numbers: Geist Mono, tabular, so columns never jitter while prices tick. */
 .num {
   font-family: var(--font-geist-mono), ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Labels: 13px, 500, sentence case. Never tracked capitals. */
+.label {
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 500;
+  color: var(--color-dim);
+}
+
+/* Focus: a 2px ring in the action colour, 2px off the control, no transition. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- Motion layer (taste-skill motion.md numbers) ---------- */
+
+/* Buttons: step 1px up on hover, sink 1px and scale .985 on press. */
+.btn {
+  transition:
+    transform 120ms var(--ease-ui),
+    background-color 150ms var(--ease-ui),
+    border-color 150ms var(--ease-ui),
+    color 150ms var(--ease-ui);
+}
+@media (hover: hover) and (pointer: fine) {
+  .btn:not(:disabled):hover {
+    transform: translateY(-1px);
+    transition-duration: 150ms;
+  }
+}
+.btn:not(:disabled):active {
+  transform: translateY(1px) scale(0.985);
+  transition-duration: 90ms;
+}
+
+/* A linked card lifts 2px and its border darkens a step. */
+.lift {
+  transition:
+    transform 120ms var(--ease-ui),
+    border-color 120ms var(--ease-ui),
+    background-color 120ms var(--ease-ui);
+}
+@media (hover: hover) and (pointer: fine) {
+  .lift:hover {
+    transform: translateY(-2px);
+    border-color: var(--color-line-strong);
+    transition-duration: 180ms;
+  }
+}
+
+/* A table row that links somewhere: the ground steps up, nothing moves. */
+.row-link {
+  transition: background-color 150ms var(--ease-ui);
+}
+.row-link:hover {
+  background: color-mix(in srgb, var(--color-panel-2) 70%, transparent);
+}
+
+/* Arrow inside a button or link moves 3px right. */
+.m-arrow {
+  transition: transform 120ms var(--ease-ui);
+}
+@media (hover: hover) and (pointer: fine) {
+  :is(a, button):hover > .m-arrow {
+    transform: translateX(3px);
+    transition-duration: 150ms;
+  }
+}
+
+/* Links in running text: a faint hairline, an ink line draws left to right. */
+.link {
+  background-image: linear-gradient(currentColor, currentColor), linear-gradient(var(--color-line-strong), var(--color-line-strong));
+  background-size: 0% 1px, 100% 1px;
+  background-position: 0 100%, 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 150ms var(--ease-ui);
+  padding-bottom: 1px;
+}
+.link:hover {
+  background-size: 100% 1px, 100% 1px;
+}
+
+/* Nav words: bare at rest, a 2px bar under the current page. */
+.nav-word {
+  position: relative;
+}
+.nav-word::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--color-ink);
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 150ms var(--ease-ui);
+}
+.nav-word[aria-current="page"]::after {
+  transform: scaleX(1);
+  background: var(--color-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-word:hover::after {
+    transform: scaleX(1);
+  }
+}
+
+/* Fields: the action border and a 3px soft ring. */
+.field {
+  transition:
+    border-color 140ms var(--ease-ui),
+    box-shadow 140ms var(--ease-ui);
+}
+.field:focus-within {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 3px rgb(245 184 61 / 0.14);
+}
+.field:focus-within :focus-visible {
+  outline: none;
+}
+
+/* A price that just changed flashes its ground once. */
+@keyframes tick-up {
+  from {
+    background-color: rgb(47 208 138 / 0.18);
+  }
+}
+@keyframes tick-down {
+  from {
+    background-color: rgb(255 88 115 / 0.18);
+  }
+}
+.tick-up {
+  animation: tick-up 900ms var(--ease-ui);
+}
+.tick-down {
+  animation: tick-down 900ms var(--ease-ui);
+}
+
+/* Page entrance: the header block rises once, 12px, 520ms. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+.enter {
+  animation: rise 520ms var(--ease-enter) both;
+}
+.enter-2 {
+  animation: rise 520ms var(--ease-enter) 60ms both;
+}
+.enter-3 {
+  animation: rise 520ms var(--ease-enter) 120ms both;
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.live-dot {
+  animation: pulse-dot 2s ease-in-out infinite;
+}
+
+/* Hatched fill for a gap between two levels (pool price vs fair value). */
+.hatch {
+  background-image: repeating-linear-gradient(-45deg, currentColor 0 1.5px, transparent 1.5px 5px);
 }
 
 /* Leverage slider */
 input[type="range"].lev {
   appearance: none;
   height: 4px;
-  border-radius: 999px;
+  border-radius: 2px;
   background: var(--color-line-strong);
   outline: none;
 }
 input[type="range"].lev::-webkit-slider-thumb {
   appearance: none;
-  width: 18px;
-  height: 18px;
-  border-radius: 999px;
+  width: 16px;
+  height: 16px;
+  border-radius: 2px;
   background: var(--color-ink);
   border: 3px solid var(--color-panel);
   box-shadow: 0 0 0 1px var(--color-line-strong);
   cursor: pointer;
 }
 input[type="range"].lev::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border-radius: 999px;
+  width: 12px;
+  height: 12px;
+  border-radius: 2px;
   background: var(--color-ink);
   border: 3px solid var(--color-panel);
   cursor: pointer;
 }
+input[type="range"].lev:focus-visible {
+  outline: none;
+}
 input[type="range"].lev:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 3px var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-accent);
 }
 
 /* Hide number input spinners */
@@ -98,20 +286,730 @@ details > summary::-webkit-details-marker {
   display: none;
 }
 
-@keyframes pulse-dot {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.35;
-  }
+/* Recharts: no focus box around the whole chart. */
+.recharts-wrapper:focus,
+.recharts-surface:focus {
+  outline: none;
 }
-.live-dot {
-  animation: pulse-dot 2s ease-in-out infinite;
-}
+
 @media (prefers-reduced-motion: reduce) {
-  .live-dot {
+  .live-dot,
+  .tick-up,
+  .tick-down,
+  .enter,
+  .enter-2,
+  .enter-3 {
     animation: none;
   }
+  .btn,
+  .lift,
+  .m-arrow,
+  .nav-word::after {
+    transition: none;
+  }
+  .btn:not(:disabled):hover,
+  .btn:not(:disabled):active,
+  .lift:hover {
+    transform: none;
+  }
 }
+
+/* ================================================================ Landing page (/)
+ * Same tokens as the app. Headlines in a bold sans (--ls-display), text in Geist, numbers in Geist Mono.
+ * Every accent colour here derives from --color-accent.
+ * Scoped under .ls so the trading app keeps its own, flatter look.
+ */
+@property --ls-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+
+/* In the components layer, so Tailwind utilities on the same element still win. */
+@layer components {
+html:has(.ls) {
+  scroll-behavior: smooth;
+  scroll-padding-top: 96px;
+}
+
+.ls {
+  position: relative;
+  min-height: 100vh;
+  overflow-x: clip;
+  background: var(--color-bg);
+  color: var(--color-ink);
+  /* the accent family: a light tint, a deep shade, and the ink that sits on the accent */
+  --ls-hi: color-mix(in srgb, var(--color-accent) 42%, #fff);
+  --ls-lo: color-mix(in srgb, var(--color-accent) 76%, #000);
+  --ls-on: color-mix(in srgb, var(--color-accent) 10%, #05070b);
+  --ls-display: var(--font-sora), var(--font-geist-sans), system-ui, sans-serif;
+}
+.ls ::selection {
+  background: color-mix(in srgb, var(--color-accent) 32%, transparent);
+}
+
+/* ---- type */
+.ls-display {
+  font-family: var(--ls-display);
+  font-weight: 600;
+  letter-spacing: -0.045em;
+  line-height: 1.02;
+  text-wrap: balance;
+}
+/* The stressed words take the accent, upright. */
+.ls-display em {
+  font-style: normal;
+  padding-right: 0.04em;
+  background: linear-gradient(100deg, var(--ls-hi) 0%, var(--color-accent) 55%, var(--ls-lo) 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ls-line {
+  display: block;
+  overflow: hidden;
+  padding: 0.04em 0.06em 0.16em;
+  margin: -0.04em -0.06em -0.16em;
+}
+.ls-line > span {
+  display: block;
+  animation: ls-line-up 1.1s var(--ease-enter) both;
+  animation-delay: calc(var(--i, 0) * 120ms + 120ms);
+}
+.ls-rise {
+  animation: ls-rise 0.9s var(--ease-enter) both;
+  animation-delay: calc(var(--i, 0) * 90ms + 380ms);
+}
+@keyframes ls-line-up {
+  from {
+    transform: translateY(112%) rotate(2.5deg);
+  }
+}
+@keyframes ls-rise {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+    filter: blur(8px);
+  }
+}
+
+/* ---- buttons: pills with a lit top edge; the arrow swaps on hover */
+.ls-btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 52px;
+  padding: 0 24px;
+  border-radius: 999px;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+  transition:
+    transform 0.3s var(--ease-ui),
+    box-shadow 0.3s var(--ease-ui),
+    background-color 0.3s var(--ease-ui);
+}
+.ls-btn > * {
+  position: relative;
+  z-index: 1;
+}
+.ls-btn:hover {
+  transform: translateY(-2px);
+}
+.ls-btn:active {
+  transform: translateY(0) scale(0.97);
+  transition-duration: 0.08s;
+}
+.ls-btn--sm {
+  height: 40px;
+  padding: 0 16px;
+  gap: 8px;
+  font-size: 14px;
+}
+.ls-btn--primary {
+  padding-right: 8px;
+  color: var(--ls-on);
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--color-accent) 70%, #fff) 0%,
+    var(--color-accent) 55%,
+    color-mix(in srgb, var(--color-accent) 88%, #000) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 0 0 1px color-mix(in srgb, var(--color-accent) 45%, transparent),
+    0 12px 36px -12px color-mix(in srgb, var(--color-accent) 70%, transparent);
+}
+.ls-btn--primary.ls-btn--sm {
+  padding-right: 5px;
+}
+.ls-btn--primary:hover {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.25),
+    0 0 0 1px color-mix(in srgb, var(--ls-hi) 75%, transparent),
+    0 18px 48px -12px color-mix(in srgb, var(--color-accent) 90%, transparent);
+}
+/* A light sweep across the face. */
+.ls-btn--primary::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.65) 50%, transparent 68%);
+  transform: translateX(-130%);
+  transition: transform 0.9s var(--ease-ui);
+}
+.ls-btn--primary:hover::after {
+  transform: translateX(130%);
+}
+.ls-btn--ghost {
+  color: var(--color-ink);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  backdrop-filter: blur(14px);
+}
+.ls-btn--ghost:hover {
+  background: rgba(255, 255, 255, 0.1);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+.ls-arrow {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--ls-on);
+  color: var(--ls-hi);
+}
+.ls-btn--sm .ls-arrow {
+  width: 30px;
+  height: 30px;
+}
+.ls-btn--ghost .ls-arrow {
+  width: auto;
+  height: auto;
+  background: none;
+  color: currentColor;
+}
+.ls-arrow svg {
+  grid-area: 1 / 1;
+  width: 16px;
+  height: 16px;
+  transition: transform 0.5s var(--ease-ui);
+}
+.ls-arrow svg + svg {
+  transform: translateX(-260%);
+}
+.ls-btn:hover .ls-arrow svg {
+  transform: translateX(260%);
+}
+.ls-btn:hover .ls-arrow svg + svg {
+  transform: translateX(0);
+}
+
+/* ---- cards: glass panel, lit top edge, a spotlight and a border glow that follow the cursor */
+.ls-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 24px;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.012) 55%),
+    var(--color-panel);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1),
+    0 40px 80px -48px rgba(0, 0, 0, 0.9);
+  transition:
+    transform 0.5s var(--ease-ui),
+    box-shadow 0.5s var(--ease-ui);
+}
+.ls-card > * {
+  position: relative;
+  z-index: 1;
+}
+.ls-card::before,
+.ls-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.5s var(--ease-ui);
+}
+.ls-card::before {
+  z-index: 0;
+  background: radial-gradient(
+    460px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--color-accent) 14%, transparent),
+    transparent 62%
+  );
+}
+.ls-card::after {
+  z-index: 2;
+  padding: 1px;
+  background: radial-gradient(
+    300px circle at var(--mx, 50%) var(--my, 0%),
+    color-mix(in srgb, var(--ls-hi) 85%, transparent),
+    transparent 62%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+}
+.ls-card--hover:hover {
+  transform: translateY(-4px);
+}
+.ls-card--hover:hover::before,
+.ls-card--hover:hover::after {
+  opacity: 1;
+}
+
+/* A light that runs round the border. */
+.ls-beam {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--ls-angle),
+    transparent 0 68%,
+    color-mix(in srgb, var(--color-accent) 20%, transparent) 76%,
+    var(--color-accent) 88%,
+    var(--ls-hi) 92%,
+    transparent 96%
+  );
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box,
+    linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  animation: ls-spin 7s linear infinite;
+}
+@keyframes ls-spin {
+  to {
+    --ls-angle: 360deg;
+  }
+}
+
+/* ---- nav: a floating glass pill that tightens once the page moves */
+.ls-nav {
+  border-radius: 28px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--color-panel) 55%, transparent);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 48px -28px rgba(0, 0, 0, 0.95);
+  transition:
+    max-width 0.6s var(--ease-ui),
+    background-color 0.4s var(--ease-ui);
+}
+.ls-nav--solid {
+  background: color-mix(in srgb, var(--color-panel) 86%, transparent);
+}
+.ls-nav-progress {
+  position: absolute;
+  left: 26px;
+  right: 26px;
+  top: 55px;
+  height: 1px;
+  transform-origin: left;
+  background: linear-gradient(90deg, transparent, var(--color-accent));
+}
+
+/* ---- backgrounds */
+.ls-grid {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 72px 72px;
+  background-position: center top;
+  mask-image: radial-gradient(ellipse 70% 62% at 50% 28%, #000 18%, transparent 76%);
+}
+.ls-glow {
+  background: radial-gradient(
+    closest-side,
+    color-mix(in srgb, var(--color-accent) 30%, transparent),
+    color-mix(in srgb, var(--color-accent) 8%, transparent) 56%,
+    transparent
+  );
+  filter: blur(24px);
+  animation: ls-breathe 9s ease-in-out infinite;
+}
+@keyframes ls-breathe {
+  50% {
+    opacity: 0.72;
+    scale: 1.06;
+  }
+}
+/* Thin rails with a spark falling down each one. */
+.ls-rail {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.035);
+}
+.ls-rail::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: -200px;
+  width: 1px;
+  height: 200px;
+  background: linear-gradient(180deg, transparent, var(--color-accent));
+  animation: ls-fall var(--d, 7s) linear infinite;
+  animation-delay: var(--delay, 0s);
+}
+@keyframes ls-fall {
+  to {
+    transform: translateY(1700px);
+  }
+}
+.ls-noise {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.55'/></svg>");
+  opacity: 0.07;
+  mix-blend-mode: overlay;
+}
+.ls-hatch {
+  background-image: repeating-linear-gradient(135deg, currentColor 0 1px, transparent 1px 7px);
+}
+
+/* ---- hero product frame */
+.ls-frame {
+  position: relative;
+  border-radius: 22px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.02));
+  padding: 6px;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.09),
+    0 60px 120px -40px rgba(0, 0, 0, 0.95),
+    0 0 120px -30px color-mix(in srgb, var(--color-accent) 32%, transparent);
+  will-change: transform;
+}
+.ls-frame-inner {
+  position: relative;
+  overflow: hidden;
+  border-radius: 17px;
+  background: var(--color-panel);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+input[type="range"].ls-range {
+  appearance: none;
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  outline: none;
+  cursor: pointer;
+  background: linear-gradient(90deg, var(--tone) var(--fill), rgba(255, 255, 255, 0.1) var(--fill));
+}
+input[type="range"].ls-range::-webkit-slider-thumb {
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow:
+    0 0 0 3px var(--color-panel),
+    0 4px 12px rgba(0, 0, 0, 0.5);
+  transition: box-shadow 0.2s var(--ease-ui);
+}
+input[type="range"].ls-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 0 0 3px var(--color-panel);
+}
+input[type="range"].ls-range:focus-visible::-webkit-slider-thumb {
+  box-shadow:
+    0 0 0 2px var(--color-bg),
+    0 0 0 4px var(--color-accent);
+}
+
+/* ---- tape */
+.ls-tape {
+  display: flex;
+  width: max-content;
+  animation: ls-tape 44s linear infinite;
+}
+.ls-tape-wrap:hover .ls-tape {
+  animation-play-state: paused;
+}
+.ls-tape-wrap {
+  mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+@keyframes ls-tape {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* A dot that runs along a connector. */
+.ls-run {
+  animation: ls-run 2.4s var(--ease-travel) infinite;
+}
+@keyframes ls-run {
+  from {
+    left: 0;
+    opacity: 0;
+  }
+  15%,
+  85% {
+    opacity: 1;
+  }
+  to {
+    left: 100%;
+    opacity: 0;
+  }
+}
+
+/* ---- footer wordmark */
+.ls-wordmark {
+  font-family: var(--ls-display);
+  font-weight: 600;
+  font-size: clamp(64px, 19.5vw, 320px);
+  line-height: 0.8;
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.02) 78%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  user-select: none;
+}
+
+.ls-link {
+  color: var(--color-dim);
+  background: linear-gradient(currentColor, currentColor) no-repeat 0 100% / 0 1px;
+  transition:
+    color 0.2s var(--ease-ui),
+    background-size 0.35s var(--ease-ui);
+}
+.ls-link:hover {
+  color: var(--color-ink);
+  background-size: 100% 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html:has(.ls) {
+    scroll-behavior: auto;
+  }
+  .ls-line > span,
+  .ls-rise,
+  .ls-beam,
+  .ls-glow,
+  .ls-rail::after,
+  .ls-tape,
+  .ls-run {
+    animation: none;
+  }
+  .ls-tilt {
+    transform: none !important;
+  }
+  .ls-btn,
+  .ls-card,
+  .ls-arrow svg,
+  .ls-btn--primary::after {
+    transition: none;
+  }
+  .ls-btn:hover,
+  .ls-card--hover:hover {
+    transform: none;
+  }
+}
+} /* end @layer components (landing) */
+
+/* ================================================================ Trading app
+ * The landing page's surfaces and controls at working density. Scoped under .app
+ * (the app layout also carries .ls, so the --ls-* colours and .ls-display apply).
+ */
+@layer components {
+.app {
+  --radius-xs: 4px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-xl: 26px;
+  --nav: 84px;
+}
+/* Soft light and a grid behind the top of every app page. */
+.app-bg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 760px;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* The one card surface: dark glass with a lit top edge. */
+.app-card {
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012) 55%),
+    var(--color-panel);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 30px 60px -44px rgba(0, 0, 0, 0.9);
+}
+a.app-card {
+  transition:
+    transform 0.4s var(--ease-ui),
+    box-shadow 0.4s var(--ease-ui);
+}
+@media (hover: hover) and (pointer: fine) {
+  a.app-card:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 30px 60px -40px rgba(0, 0, 0, 0.95);
+  }
+}
+/* Floating glass bar for the header and the phone tab bar. */
+.app-nav {
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--color-panel) 78%, transparent);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 48px -28px rgba(0, 0, 0, 0.95);
+}
+.app-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* The main action of a card: a full-width pill in a solid colour. */
+.app-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 52px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+  transition:
+    transform 0.25s var(--ease-ui),
+    filter 0.25s var(--ease-ui);
+}
+.app-cta:not(:disabled):hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+.app-cta:not(:disabled):active {
+  transform: scale(0.98);
+  transition-duration: 0.08s;
+}
+.app-cta:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+/* Quick-pick pills (amounts, leverage steps). The chosen one is solid. */
+.app-chip {
+  height: 36px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-dim);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition:
+    background-color 0.2s var(--ease-ui),
+    color 0.2s var(--ease-ui),
+    transform 0.2s var(--ease-ui);
+}
+.app-chip:not(:disabled):hover {
+  color: var(--color-ink);
+  background: rgba(255, 255, 255, 0.1);
+}
+.app-chip:not(:disabled):active {
+  transform: scale(0.96);
+}
+.app-chip[aria-pressed="true"] {
+  color: var(--color-bg);
+  background: var(--color-ink);
+  box-shadow: none;
+}
+.app-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+/* A large amount field. */
+.app-field {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  transition:
+    box-shadow 0.2s var(--ease-ui),
+    background-color 0.2s var(--ease-ui);
+}
+.app-field:focus-within {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+/* Rows of a list come in one after another. */
+.app-rise {
+  animation: ls-rise 0.6s var(--ease-enter) both;
+  animation-delay: calc(var(--i, 0) * 55ms + 80ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-rise {
+    animation: none;
+  }
+  .app-cta,
+  .app-chip,
+  a.app-card {
+    transition: none;
+  }
+  .app-cta:not(:disabled):hover,
+  a.app-card:hover {
+    transform: none;
+  }
+}
+} /* end @layer components (app) */

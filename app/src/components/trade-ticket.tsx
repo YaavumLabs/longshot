@@ -1,9 +1,10 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { PublicKey } from "@solana/web3.js";
+import NumberFlow from "@number-flow/react";
 import { solscanTxUrl, type MarketAccount } from "@pm-amm/sdk";
 import { useWallet } from "./wallet-provider";
-import { Notice, Row } from "./ui";
+import { Arrow, Notice, Row, Segmented } from "./ui";
 import type { MarketSnapshot } from "@/lib/longshot/client";
 import { openPosition } from "@/lib/longshot/client";
 import {
@@ -19,7 +20,7 @@ import {
   type Side,
   type TicketQuote,
 } from "@/lib/longshot/math";
-import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtSignedUsdc, fmtUsdc, toRawUsdc } from "@/lib/format";
+import { errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtUsdc, toRawUsdc } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 
 export interface TicketPrefill {
@@ -35,6 +36,8 @@ interface Props {
   now: number | null;
   snapshot: MarketSnapshot | null;
   band: ReturnType<typeof riskBand> | null;
+  /** Fair value as a YES probability, if known. */
+  fair?: number | null;
   unavailable: string | null;
   prefill?: TicketPrefill;
   /** Liquidation level of the current quote (for the chart). Pass a stable setter. */
@@ -43,8 +46,9 @@ interface Props {
 }
 
 const QUICK = ["10", "25", "50", "100"];
+const LEV_MARKS = [2, 3, 4, 5];
 
-export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable, prefill, onLiquidationLevel, onOpened }: Props) {
+export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unavailable, prefill, onLiquidationLevel, onOpened }: Props) {
   const wallet = useWallet();
   const [side, setSide] = useState<Side>(prefill?.side ?? "long");
   const [collateralStr, setCollateralStr] = useState(prefill?.collateral ?? "25");
@@ -94,11 +98,11 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
     if (collateralRaw < Number(params.minCollateral.toString())) return "Collateral is below the market minimum.";
     if (q.debt > snapshot.liquidity) return "The lending pool has insufficient mUSDC.";
     const z = (state.y - state.x) / state.lEff;
-    const depth = Math.floor(state.lEff * Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI));
-    const sideCap = Math.floor(depth * params.oiCapBps / 10_000);
+    const depth = Math.floor((state.lEff * Math.exp((-z * z) / 2)) / Math.sqrt(2 * Math.PI));
+    const sideCap = Math.floor((depth * params.oiCapBps) / 10_000);
     const oi = side === "long" ? snapshot.perp.longNotional : snapshot.perp.shortNotional;
     if (oi + q.notional > sideCap) return "This trade exceeds the market’s open interest limit.";
-    if (q.notional > Math.floor(sideCap * params.positionCapBps / 10_000)) return "Reduce collateral to meet the position size limit.";
+    if (q.notional > Math.floor((sideCap * params.positionCapBps) / 10_000)) return "Reduce collateral to meet the position size limit.";
     if (!q.tokens || q.liqSidePrice > sidePrice(snapshot.perp.twap, side)) return "The position would open below maintenance at the TWAP. Lower the leverage.";
     return null;
   })();
@@ -127,38 +131,47 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
     }
   }
 
-  const tone = side === "long" ? "long" : "short";
-  const token = side === "long" ? "YES" : "NO";
-  const levTicks = [];
-  for (let l = MIN_LEVERAGE; l <= MAX_LEVERAGE + 1e-9; l += 1) levTicks.push(l);
+  const long = side === "long";
+  const token = long ? "YES" : "NO";
+  const maxLev = band?.maxLeverage ?? MAX_LEVERAGE;
+  const fill = ((leverage - MIN_LEVERAGE) / (MAX_LEVERAGE - MIN_LEVERAGE)) * 100;
 
   return (
-    <section className="rounded-xl border border-line bg-panel">
-      <div className="grid grid-cols-2 gap-1 border-b border-line p-1.5">
-        <SideButton active={side === "long"} tone="long" onClick={() => setSide("long")}>
-          Long <span className="text-[11px] opacity-70">· buys YES</span>
-        </SideButton>
-        <SideButton active={side === "short"} tone="short" onClick={() => setSide("short")}>
-          Short <span className="text-[11px] opacity-70">· buys NO</span>
-        </SideButton>
+    <section aria-labelledby="ticket-h" className="app-card">
+      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-3">
+        <h2 id="ticket-h" className="text-[15px] font-semibold">
+          Open a position
+        </h2>
+        <span className="text-[13px] text-faint">{band ? (band.maxLeverage ? `Up to ${band.maxLeverage}x now` : "Close-only") : `2–${MAX_LEVERAGE}x`}</span>
       </div>
 
-      <div className="space-y-4 p-4">
+      <div className="space-y-6 p-5">
+        <Segmented
+          label="Side"
+          size="lg"
+          value={side}
+          onChange={setSide}
+          options={[
+            { value: "long", label: <>Long <span className="text-[13px] font-normal opacity-70">buys YES</span></>, tone: "long" },
+            { value: "short", label: <>Short <span className="text-[13px] font-normal opacity-70">buys NO</span></>, tone: "short" },
+          ]}
+        />
+
         {/* Collateral */}
         <div>
-          <div className="mb-1.5 flex items-baseline justify-between">
-            <label htmlFor="collateral" className="text-xs text-dim">
+          <div className="mb-2 flex items-baseline justify-between">
+            <label htmlFor="collateral" className="label">
               Collateral
             </label>
             <button
               type="button"
-              className="num text-[11px] text-faint hover:text-dim"
+              className="num text-[13px] text-faint transition-colors hover:text-ink"
               onClick={() => balance !== null && setCollateralStr(String(Math.floor(balance * 100) / 100))}
             >
-              Balance {balance !== null ? fmtUsdc(balance * 1_000_000) : "—"}
+              Available {balance !== null ? fmtUsdc(balance * 1_000_000) : "—"}
             </button>
           </div>
-          <div className="flex items-center rounded-md border border-line-strong bg-bg focus-within:border-dim">
+          <div className="app-field">
             <input
               id="collateral"
               inputMode="decimal"
@@ -167,20 +180,19 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
               step="any"
               value={collateralStr}
               onChange={(e) => setCollateralStr(e.target.value)}
-              className="num w-full bg-transparent px-3 py-2.5 text-lg text-ink outline-none"
+              className="num w-full bg-transparent px-4 text-[26px] font-medium tracking-tight text-ink outline-none"
               placeholder="0.00"
             />
-            <span className="pr-3 text-xs text-faint">mUSDC</span>
+            <span className="app-pill mr-3 text-dim">mUSDC</span>
           </div>
-          <div className="mt-2 flex gap-1.5">
+          <div className="mt-2.5 grid grid-cols-4 gap-2">
             {QUICK.map((v) => (
               <button
                 key={v}
                 type="button"
+                aria-pressed={collateralStr === v}
                 onClick={() => setCollateralStr(v)}
-                className={`num flex-1 rounded border px-2 py-1 text-xs ${
-                  collateralStr === v ? "border-dim text-ink" : "border-line text-dim hover:border-line-strong"
-                }`}
+                className="app-chip num"
               >
                 {v}
               </button>
@@ -191,35 +203,93 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
         {/* Leverage */}
         <div>
           <div className="mb-2 flex items-baseline justify-between">
-            <label htmlFor="leverage" className="text-xs text-dim">
+            <label htmlFor="leverage" className="label">
               Leverage
             </label>
-            <span className={`num text-lg font-semibold ${side === "long" ? "text-long" : "text-short"}`}>
-              {leverage.toFixed(1)}x
+            <span className={`num text-[26px] leading-none font-medium tracking-tight ${long ? "text-long" : "text-short"}`}>
+              <NumberFlow value={leverage} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} suffix="x" />
             </span>
           </div>
           <input
             id="leverage"
             type="range"
-            className="lev w-full"
+            className="ls-range mt-2"
             min={MIN_LEVERAGE}
             max={MAX_LEVERAGE}
             step={LEVERAGE_STEP}
             value={leverage}
             onChange={(e) => setLeverage(clampLeverage(Number(e.target.value)))}
-            style={{
-              background: `linear-gradient(to right, var(--color-${tone}) ${((leverage - MIN_LEVERAGE) / (MAX_LEVERAGE - MIN_LEVERAGE)) * 100}%, var(--color-line-strong) 0)`,
-            }}
+            style={{ "--tone": `var(--color-${side})`, "--fill": `${fill}%` } as CSSProperties}
           />
-          <div className="num mt-1 flex justify-between text-[10px] text-faint">
-            {levTicks.map((l) => (
-              <span key={l}>{l}x</span>
+          <div className="num mt-4 grid grid-cols-4 gap-2">
+            {LEV_MARKS.map((l) => (
+              <button
+                key={l}
+                type="button"
+                aria-pressed={l === leverage}
+                disabled={l > maxLev}
+                onClick={() => setLeverage(l)}
+                className="app-chip"
+              >
+                {l}x
+              </button>
             ))}
           </div>
         </div>
 
+        <LiquidationTrack price={state?.price ?? null} liq={liqProb} fair={fair ?? null} side={side} />
+
+        <div>
+          <button
+            type="button"
+            disabled={Boolean(blocker) || submitting}
+            onClick={submit}
+            className={`app-cta text-bg ${long ? "bg-long" : "bg-short"}`}
+          >
+            {submitting ? (
+              "Opening…"
+            ) : (
+              <>
+                {long ? "Long" : "Short"} {q ? `${q.leverage}x · ${fmtUsdc(q.collateral)} mUSDC` : ""}
+                <Arrow />
+              </>
+            )}
+          </button>
+          {blocker && !submitting && <p className="mt-2 text-center text-[13px] leading-snug text-faint">{blocker}</p>}
+        </div>
+
+        {result && (
+          <Notice tone={result.ok ? "dim" : "short"}>
+            {result.msg}
+            {result.sig && (
+              <>
+                {" · "}
+                <a className="link" href={solscanTxUrl(result.sig, "devnet")} target="_blank" rel="noreferrer">
+                  View transaction
+                </a>
+              </>
+            )}
+          </Notice>
+        )}
+
+        {/* Payoff vs 1x */}
+        {q && (
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-[16px] bg-white/[0.06] px-4 py-3">
+              <div className="label">{q.leverage}x if {token} wins</div>
+              <div className="num mt-1 text-lg font-medium text-long">{fmtSignedUsdc(q.profitIfWin)}</div>
+              <div className="num text-[13px] text-faint">Liquidated at YES {fmtPct(q.liqProb)}</div>
+            </div>
+            <div className="rounded-[16px] bg-white/[0.03] px-4 py-3">
+              <div className="label">1x, buying {token}</div>
+              <div className="num mt-1 text-lg font-medium text-dim">{fmtSignedUsdc(q.oneX.profitIfWin)}</div>
+              <div className="text-[13px] text-faint">Never liquidated</div>
+            </div>
+          </div>
+        )}
+
         {/* Quote */}
-        <div className="rounded-lg border border-line bg-panel-2 px-3 py-2">
+        <div className="border-t border-white/[0.07] pt-3">
           {q ? (
             <>
               <Row label="Position size" value={`${fmtUsdc(q.notional)} mUSDC`} hint={`(${fmtUsdc(q.debt)} borrowed)`} />
@@ -228,127 +298,93 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable
                 label="Entry price"
                 value={
                   <>
-                    {fmtPrice(q.entryPrice)} <span className="text-faint">vs spot {fmtPrice(q.sideSpot)}</span>
+                    {fmtPrice(q.entryPrice)} <span className="text-faint">vs {fmtPrice(q.sideSpot)}</span>
                   </>
                 }
                 hint={`(${token})`}
               />
               <Row
-                label="Liquidation at"
-                tone={tone}
-                value={
-                  q.liqProb > 0 && q.liqProb < 1 ? (
-                    <>
-                      YES {side === "long" ? "≤" : "≥"} {fmtPct(q.liqProb)}
-                      <span className="text-faint"> ({fmtSignedPct(side === "long" ? -q.liqDistance : q.liqDistance)} pts)</span>
-                    </>
-                  ) : (
-                    "n/a"
-                  )
-                }
-              />
-              <div className="my-1.5 border-t border-line" />
-              <Row label="pm-AMM fee in" value={`−${fmtUsdc(q.entryFee)}`} hint={`(${PM_AMM_FEE_RATE * 100}% of size)`} tone="accent" />
-              <Row label="pm-AMM fee out" value={`≈ −${fmtUsdc(q.exitFeeEstimate)}`} hint={`(${PM_AMM_FEE_RATE * 100}% on close)`} tone="accent" />
-              <Row
-                label="Fees vs collateral"
-                value={fmtPct(q.totalFeesEstimate / Math.max(q.collateral, 1))}
+                label="pm-AMM fees"
+                tooltip="2% on the USDC leg of the swap, paid on the full leveraged size when you open and again when you close."
+                value={`≈ −${fmtUsdc(q.entryFee + q.exitFeeEstimate)}`}
+                hint={`(${fmtPct(q.totalFeesEstimate / Math.max(q.collateral, 1))} of collateral)`}
                 tone="accent"
               />
-              <div className="my-1.5 border-t border-line" />
               <Row label="Max loss" value={`${fmtUsdc(q.maxLoss)} mUSDC`} hint="(your collateral)" tone="short" />
-              <Row label={`If ${token} wins at expiry`} value={fmtSignedUsdc(q.profitIfWin)} tone="long" />
+              <Row
+                label="Maintenance margin"
+                tooltip="Minimum share of position value that must remain as equity to avoid liquidation. It rises as expiry nears."
+                value={fmtPct(mm)}
+              />
             </>
           ) : (
-            <p className="py-3 text-center text-xs text-faint">
-              {quote.err ? quote.err : market ? "Enter collateral to get a quote." : "Loading market…"}
-            </p>
+            <p className="py-3 text-center text-[13px] text-faint">{quote.err ? quote.err : market ? "Enter collateral to get a quote." : "Loading market…"}</p>
           )}
         </div>
 
-        {q && (
-          <p className="text-xs leading-relaxed text-dim">
-            <span className="text-faint">1x comparison:</span> buying {token} directly with {fmtUsdc(q.collateral)} mUSDC gets{" "}
-            <span className="num text-ink">{fmtUsdc(q.oneX.tokens)}</span> {token} (
-            <span className="num text-long">{fmtSignedUsdc(q.oneX.profitIfWin)}</span> if {token} wins), never liquidated.
-            At {q.leverage}x: <span className="num text-long">{fmtSignedUsdc(q.profitIfWin)}</span> if {token} wins, liquidated if YES{" "}
-            {side === "long" ? "falls to" : "rises to"} <span className="num text-ink">{fmtPct(q.liqProb)}</span> first.
-          </p>
-        )}
-
         {q && q.totalFeesEstimate > q.collateral * 0.1 && (
           <Notice>
-            At {q.leverage}x the round-trip pm-AMM fee is about {fmtPct(q.totalFeesEstimate / q.collateral)} of your collateral. The
-            price has to move in your favour by more than that before you are in profit.
+            At {q.leverage}x the round-trip pm-AMM fee is about {fmtPct(q.totalFeesEstimate / q.collateral)} of your collateral. The odds have to move
+            your way by more than that before you are in profit.
           </Notice>
         )}
-
-        <button
-          type="button"
-          disabled={Boolean(blocker) || submitting}
-          onClick={submit}
-          className={`w-full rounded-md px-4 py-3 text-sm font-semibold transition-colors disabled:cursor-not-allowed ${
-            blocker || submitting
-              ? "bg-panel-2 text-faint"
-              : side === "long"
-                ? "bg-long text-bg hover:brightness-110"
-                : "bg-short text-bg hover:brightness-110"
-          }`}
-        >
-          {submitting
-            ? "Opening…"
-            : q
-              ? `${side === "long" ? "Long" : "Short"} ${q.leverage}x · ${fmtUsdc(q.collateral)} mUSDC`
-              : side === "long"
-                ? "Long"
-                : "Short"}
-        </button>
-        {blocker && !submitting && <p className="-mt-2 text-center text-[11px] leading-snug text-faint">{blocker}</p>}
-
-        {result && (
-          <Notice tone={result.ok ? "dim" : "short"}>
-            {result.msg}
-            {result.sig && (
-              <>
-                {" · "}
-                <a className="underline" href={solscanTxUrl(result.sig, "devnet")} target="_blank" rel="noreferrer">
-                  view tx ↗
-                </a>
-              </>
-            )}
-          </Notice>
-        )}
-
-        <p className="text-[11px] leading-snug text-faint">
-          {band ? "Maintenance margin" : "Estimated maintenance margin"} {fmtPct(mm)}. Slippage tolerance 1% on the pm-AMM swap.
-        </p>
+        <p className="text-[13px] text-faint">Slippage tolerance 1% on the pm-AMM swap. Fee rate {PM_AMM_FEE_RATE * 100}% per side.</p>
       </div>
     </section>
   );
 }
 
-function SideButton({
-  active,
-  tone,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  tone: "long" | "short";
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  const on = tone === "long" ? "bg-long-deep text-long border-long/40" : "bg-short-deep text-short border-short/40";
+/** YES probability axis with the price now, the liquidation level and the zone that liquidates. */
+function LiquidationTrack({ price, liq, fair, side }: { price: number | null; liq: number | null; fair: number | null; side: Side }) {
+  const long = side === "long";
+  const pos = (x: number) => `${Math.min(100, Math.max(0, x * 100))}%`;
+  const distance = price !== null && liq !== null ? Math.abs(price - liq) * 100 : null;
   return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`rounded-md border px-3 py-2 text-sm font-medium transition-colors ${
-        active ? on : "border-transparent text-dim hover:text-ink"
-      }`}
-    >
-      {children}
-    </button>
+    <div>
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <span className="label">Liquidation buffer</span>
+        <span className="num text-[13px] text-dim">
+          {distance !== null ? `${distance.toFixed(1)} pts of YES` : "—"}
+        </span>
+      </div>
+      <div className="relative h-7" aria-hidden="true">
+        <div className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-white/[0.08]" />
+        {liq !== null && (
+          <div
+            className="hatch absolute top-1/2 h-2 -translate-y-1/2 text-short transition-all duration-300"
+            style={long ? { left: 0, width: pos(liq) } : { left: pos(liq), right: 0 }}
+          />
+        )}
+        {price !== null && liq !== null && (
+          <div
+            className={`absolute top-1/2 h-2 -translate-y-1/2 transition-all duration-300 ${long ? "bg-long" : "bg-short"}`}
+            style={{ left: pos(Math.min(price, liq)), width: `${Math.abs(price - liq) * 100}%` }}
+          />
+        )}
+        {fair !== null && <span className="absolute top-0.5 bottom-0.5 w-0.5 rounded-full bg-accent" style={{ left: `calc(${pos(fair)} - 1px)` }} />}
+        {liq !== null && (
+          <span className="absolute top-0 bottom-0 w-0.5 bg-short transition-all duration-300" style={{ left: `calc(${pos(liq)} - 1px)` }} />
+        )}
+        {price !== null && (
+          <span
+            className="absolute top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-panel bg-ink transition-all duration-300"
+            style={{ left: pos(price) }}
+          />
+        )}
+      </div>
+      <div className="num mt-1 flex justify-between text-[13px] text-faint">
+        <span>0%</span>
+        <span className="text-dim">
+          {liq !== null ? (
+            <>
+              Liquidated if YES {long ? "falls to" : "rises to"} <span className="text-short">{fmtPct(liq)}</span>
+            </>
+          ) : (
+            "YES probability"
+          )}
+        </span>
+        <span>100%</span>
+      </div>
+    </div>
   );
 }

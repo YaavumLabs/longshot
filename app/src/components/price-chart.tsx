@@ -1,99 +1,132 @@
 "use client";
 import { useMemo } from "react";
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ReferenceDot,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+type TipProps = { active?: boolean; payload?: ReadonlyArray<{ payload?: unknown }> };
 import type { Sample } from "@/lib/price-samples";
-import { fmtPct } from "@/lib/format";
+import { useNow } from "@/hooks/use-now";
 
 interface Props {
   samples: Sample[];
   /** Current YES price (draws a flat line when there are < 2 samples). */
   price: number | null;
+  /** Fair value, as a YES probability. */
+  fair?: number | null;
   /** Liquidation level of the ticket being built, as a YES probability. */
   liqProb?: number | null;
   liqTone?: "long" | "short";
 }
 
-const W = 100;
-const H = 100;
+const AXIS = { fill: "var(--color-faint)", fontSize: 12, fontFamily: "var(--font-geist-mono)" };
+const pct = (p: number) => `${(p * 100).toFixed(1)}%`;
+const hhmm = (t: number) => new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-/** Minimal SVG line chart of client-collected YES price samples. */
-export function PriceChart({ samples, price, liqProb, liqTone = "long" }: Props) {
+/** YES price as a step line (it only moves when someone trades), with fair value and the ticket's liquidation level. */
+export function PriceChart({ samples, price, fair, liqProb, liqTone = "long" }: Props) {
+  const nowSecs = useNow();
   const view = useMemo(() => {
-    const pts = samples.length >= 2 ? samples : null;
-    const values = pts ? pts.map((s) => s.p) : price !== null ? [price] : [];
-    if (values.length === 0) return null;
-    const liq = liqProb !== null && liqProb !== undefined && liqProb > 0 && liqProb < 1 ? liqProb : null;
-    let lo = Math.min(...values, ...(liq !== null ? [liq] : []));
-    let hi = Math.max(...values, ...(liq !== null ? [liq] : []));
-    const span = Math.max(hi - lo, 0.04);
+    const now = (nowSecs ?? 0) * 1000;
+    const pts =
+      samples.length >= 2
+        ? samples.map((s) => ({ t: s.t, v: s.p }))
+        : price !== null
+          ? [
+              { t: now - 60_000, v: price },
+              { t: now, v: price },
+            ]
+          : null;
+    if (!pts) return null;
+    const liq = liqProb != null && liqProb > 0 && liqProb < 1 ? liqProb : null;
+    const levels = [...pts.map((p) => p.v), ...(liq !== null ? [liq] : []), ...(fair != null ? [fair] : [])];
+    let lo = Math.min(...levels);
+    let hi = Math.max(...levels);
+    const span = Math.max(hi - lo, 0.06);
     const mid = (hi + lo) / 2;
-    lo = Math.max(0, mid - span * 0.65);
-    hi = Math.min(1, mid + span * 0.65);
-    const y = (p: number) => H - ((p - lo) / (hi - lo || 1)) * H;
-    let line = "";
-    if (pts) {
-      const t0 = pts[0].t;
-      const t1 = pts[pts.length - 1].t;
-      const x = (t: number) => ((t - t0) / (t1 - t0 || 1)) * W;
-      // step line: the price only changes when someone trades
-      line = pts
-        .map((s, i) => (i === 0 ? `M${x(s.t)},${y(s.p)}` : `H${x(s.t)} V${y(s.p)}`))
-        .join(" ");
-    } else {
-      line = `M0,${y(values[0])} H${W}`;
-    }
-    const ticks = [lo, lo + (hi - lo) / 2, hi];
-    return {
-      line,
-      area: `${line} V${H} H0 Z`,
-      ticks: ticks.map((p) => ({ p, top: (y(p) / H) * 100 })),
-      liq: liq !== null ? { p: liq, top: (y(liq) / H) * 100 } : null,
-      spanMins: pts ? Math.round((pts[pts.length - 1].t - pts[0].t) / 60000) : 0,
-      count: pts?.length ?? 0,
-    };
-  }, [samples, price, liqProb]);
+    lo = Math.max(0, mid - span * 0.7);
+    hi = Math.min(1, mid + span * 0.7);
+    return { pts, last: pts[pts.length - 1], liq, lo, hi, count: samples.length };
+  }, [samples, price, fair, liqProb, nowSecs]);
 
-  if (!view) {
-    return <div className="h-48 animate-pulse rounded-lg bg-panel-2" />;
-  }
+  if (!view) return <div className="h-[300px] rounded-md bg-panel-2" aria-busy="true" />;
 
   const liqColor = liqTone === "long" ? "var(--color-long)" : "var(--color-short)";
 
   return (
     <div>
-      <div className="relative h-48 pl-12">
-        {view.ticks.map((t, i) => (
-          <div key={i} className="absolute inset-x-0" style={{ top: `${t.top}%` }}>
-            <span className="num absolute left-0 -translate-y-1/2 text-[10px] text-faint">{fmtPct(t.p)}</span>
-            <div className="ml-12 border-t border-dashed border-line" />
-          </div>
-        ))}
-        <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="relative h-full w-full overflow-visible">
-          <defs>
-            <linearGradient id="pc-fill" x1="0" x2="0" y1="0" y2="1">
-              <stop offset="0%" stopColor="var(--color-accent)" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="var(--color-accent)" stopOpacity="0" />
-            </linearGradient>
-          </defs>
-          <path d={view.area} fill="url(#pc-fill)" />
-          <path d={view.line} fill="none" stroke="var(--color-accent)" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-        </svg>
-        {view.liq && (
-          <div className="pointer-events-none absolute inset-x-0 pl-12" style={{ top: `${view.liq.top}%` }}>
-            <div className="border-t" style={{ borderColor: liqColor, borderTopStyle: "dashed", opacity: 0.8 }} />
-            <span
-              className="num absolute right-0 -translate-y-full rounded px-1 text-[10px]"
-              style={{ color: liqColor }}
-            >
-              liq {fmtPct(view.liq.p)}
-            </span>
-          </div>
-        )}
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-4 gap-y-1">
+        <span className="num text-2xl font-medium tracking-tight text-long">{pct(view.last.v)}</span>
+        <span className="text-[13px] text-dim">YES price on the pm-AMM</span>
       </div>
-      <p className="mt-2 text-[11px] text-faint">
+      <div className="h-[300px] w-full" role="img" aria-label="YES price samples with fair value and liquidation level.">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart data={view.pts} margin={{ top: 8, right: 0, bottom: 0, left: 0 }}>
+            <defs>
+              <linearGradient id="odds-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset={0} stopColor="var(--color-long)" stopOpacity={0.2} />
+                <stop offset={1} stopColor="var(--color-long)" stopOpacity={0} />
+              </linearGradient>
+            </defs>
+            <CartesianGrid vertical={false} stroke="var(--color-line)" strokeDasharray="2 4" />
+            <XAxis dataKey="t" type="number" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={hhmm} tick={AXIS} axisLine={false} tickLine={false} minTickGap={64} />
+            <YAxis orientation="right" domain={[view.lo, view.hi]} tickFormatter={pct} tick={AXIS} axisLine={false} tickLine={false} width={56} tickCount={5} />
+            <Tooltip content={OddsTip} cursor={{ stroke: "var(--color-line-strong)", strokeWidth: 1 }} isAnimationActive={false} />
+            {fair != null && (
+              <ReferenceLine
+                y={fair}
+                stroke="var(--color-accent)"
+                strokeDasharray="5 4"
+                label={{ value: `Fair ${pct(fair)}`, position: "insideTopLeft", fill: "var(--color-accent)", fontSize: 12, fontFamily: "var(--font-geist-mono)" }}
+              />
+            )}
+            {view.liq !== null && (
+              <ReferenceLine
+                y={view.liq}
+                stroke={liqColor}
+                strokeDasharray="3 3"
+                label={{ value: `Liquidation ${pct(view.liq)}`, position: "insideBottomLeft", fill: liqColor, fontSize: 12, fontFamily: "var(--font-geist-mono)" }}
+              />
+            )}
+            <Area
+              type="stepAfter"
+              dataKey="v"
+              stroke="var(--color-long)"
+              strokeWidth={1.75}
+              fill="url(#odds-fill)"
+              fillOpacity={1}
+              dot={false}
+              activeDot={{ r: 4, fill: "var(--color-ink)", stroke: "var(--color-bg)", strokeWidth: 2 }}
+              animationDuration={700}
+            />
+            <ReferenceDot x={view.last.t} y={view.last.v} r={4} fill="var(--color-long)" stroke="var(--color-bg)" strokeWidth={2} />
+          </AreaChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="mt-3 text-[13px] text-faint">
         {view.count >= 2
-          ? `${view.count} samples over ${view.spanMins} min, collected in this browser every 15 s.`
-          : "Collecting price samples in this browser (one every 15 s)."}
+          ? `${view.count} samples, collected in this browser every 15 s. The pm-AMM keeps no price history.`
+          : "Collecting price samples in this browser, one every 15 s. The pm-AMM keeps no price history."}
       </p>
+    </div>
+  );
+}
+
+function OddsTip({ active, payload }: TipProps) {
+  const p = payload?.[0]?.payload as { t: number; v: number } | undefined;
+  if (!active || !p) return null;
+  return (
+    <div className="rounded-md border border-line-strong bg-panel-3 px-3 py-2 shadow-xl shadow-black/40">
+      <div className="num text-[13px] text-dim">{hhmm(p.t)}</div>
+      <div className="num text-sm text-long">YES {pct(p.v)}</div>
     </div>
   );
 }

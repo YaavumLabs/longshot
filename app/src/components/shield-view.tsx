@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { LISTED_MARKETS } from "@/config/markets";
 import { useMarkets, useListings } from "@/hooks/use-markets";
 import { useNow } from "@/hooks/use-now";
@@ -15,7 +15,7 @@ import {
 } from "@/lib/longshot/math";
 import { fmtNum, fmtPct, fmtSignedUsdc, fmtTimeLeft, fmtUsdc } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
-import { LiveBadge, Notice, Panel, Row } from "./ui";
+import { Arrow, LiveBadge, Notice, Panel, Row, Segmented } from "./ui";
 import { useWallet } from "./wallet-provider";
 
 const CANDIDATES = LISTED_MARKETS.filter((m) => m.strike !== null && m.direction === "above");
@@ -72,59 +72,55 @@ export function ShieldView() {
       : null;
 
   return (
-    <div className="grid gap-5 lg:grid-cols-[360px_minmax(0,1fr)]">
+    <div className="grid gap-6 lg:grid-cols-[404px_minmax(0,1fr)]">
       <Panel title="Your Phoenix perp">
-        <div className="space-y-4 p-4">
-          <div className="grid grid-cols-2 gap-1 rounded-md border border-line p-1">
-            {(["long", "short"] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                aria-pressed={perpSide === s}
-                onClick={() => setPerpSide(s)}
-                className={`rounded px-3 py-1.5 text-sm ${
-                  perpSide === s
-                    ? s === "long"
-                      ? "bg-long-deep text-long"
-                      : "bg-short-deep text-short"
-                    : "text-dim hover:text-ink"
-                }`}
-              >
-                {s === "long" ? "Long SOL-PERP" : "Short SOL-PERP"}
-              </button>
-            ))}
-          </div>
+        <div className="space-y-5 p-5">
+          <Segmented
+            label="Perp side"
+            value={perpSide}
+            onChange={setPerpSide}
+            options={[
+              { value: "long", label: "Long SOL-PERP", tone: "long" },
+              { value: "short", label: "Short SOL-PERP", tone: "short" },
+            ]}
+          />
           <Field label="Position size" unit="USD" value={sizeStr} onChange={setSizeStr} />
           <Field label="Perp leverage" unit="x" value={perpLevStr} onChange={setPerpLevStr} />
           <Field label="Liquidation price of SOL" unit="USD" value={liqStr} onChange={setLiqStr} />
-          <div className="rounded-md border border-line bg-panel-2 px-3 py-2">
+          <div className="border-y border-line py-1">
             <Row label="Margin at risk" value={margin > 0 ? `$${fmtNum(margin)}` : "—"} hint="(size ÷ leverage)" />
           </div>
           <div>
             <div className="mb-2 flex items-baseline justify-between">
-              <label htmlFor="hedge-lev" className="text-xs text-dim">
+              <label htmlFor="hedge-lev" className="label">
                 Hedge leverage (Longshot)
               </label>
-              <span className="num text-sm text-ink">{hedgeLev.toFixed(1)}x</span>
+              <span className={`num text-[24px] leading-none font-medium tracking-tight ${hedgeSide === "long" ? "text-long" : "text-short"}`}>{hedgeLev.toFixed(1)}x</span>
             </div>
             <input
               id="hedge-lev"
               type="range"
-              className="lev w-full"
+              className="ls-range mt-2"
               min={MIN_LEVERAGE}
               max={MAX_LEVERAGE}
               step={LEVERAGE_STEP}
               value={hedgeLev}
               onChange={(e) => setHedgeLev(clampLeverage(Number(e.target.value)))}
+              style={
+                {
+                  "--tone": `var(--color-${hedgeSide})`,
+                  "--fill": `${((hedgeLev - MIN_LEVERAGE) / (MAX_LEVERAGE - MIN_LEVERAGE)) * 100}%`,
+                } as CSSProperties
+              }
             />
-            <p className="mt-1 text-[11px] text-faint">Lower leverage = less likely the hedge itself is liquidated first.</p>
+            <p className="mt-4 text-[13px] text-faint">Lower leverage makes it less likely the hedge is liquidated before it pays.</p>
           </div>
         </div>
       </Panel>
 
-      <div className="flex min-w-0 flex-col gap-5">
+      <div className="flex min-w-0 flex-col gap-6">
         <Panel title="Suggested hedge" right={<LiveBadge updatedAt={markets.updatedAt} error={markets.error} />}>
-          <div className="space-y-4 p-4">
+          <div className="space-y-5 p-5">
             {listings.status?.ready === false && <Notice tone="dim">{listings.status.reason}</Notice>}
             {CANDIDATES.length === 0 ? (
               <Notice tone="dim">No “SOL &gt; $K” markets are listed yet.</Notice>
@@ -140,22 +136,23 @@ export function ShieldView() {
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <div className="text-[11px] uppercase tracking-wider text-faint">Nearest listed strike to ${fmtNum(liq)}</div>
+                    <div className="label">Nearest listed strike to ${fmtNum(liq)}</div>
                     <div className="mt-1 text-lg font-semibold">{pick.lm.label}</div>
-                    <div className="num mt-0.5 text-xs text-dim">
+                    <div className="num mt-1 text-[13px] text-dim">
                       YES {fmtPct(pick.s.price)} · ends in {fmtTimeLeft(pick.s.secondsLeft)}
                     </div>
                   </div>
                   <span
-                    className={`rounded-md border px-3 py-1.5 text-sm font-medium ${
-                      hedgeSide === "short" ? "border-short/40 bg-short-deep text-short" : "border-long/40 bg-long-deep text-long"
+                    className={`inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold text-bg ${
+                      hedgeSide === "short" ? "bg-short" : "bg-long"
                     }`}
                   >
                     {hedgeSide === "short" ? "Short" : "Long"} “SOL &gt; ${K}” · {hedgeLev.toFixed(1)}x
                   </span>
                 </div>
 
-                <div className="rounded-lg border border-accent/30 bg-accent-deep/30 px-4 py-3 text-sm leading-relaxed text-ink">
+                <div className="relative overflow-hidden rounded-md border border-line bg-panel-2 py-3 pr-4 pl-5 text-[15px] leading-relaxed text-ink">
+                  <span className="absolute inset-y-0 left-0 w-0.5 bg-accent" aria-hidden="true" />
                   {perpSide === "long" ? (
                     <>
                       Pays if SOL is below ${K} at the market&apos;s expiry. It does not pay if SOL only touches ${K} and recovers.
@@ -168,7 +165,7 @@ export function ShieldView() {
                 </div>
 
                 {plan?.quote && plan.collateral !== null ? (
-                  <div className="rounded-lg border border-line bg-panel-2 px-3 py-2">
+                  <div className="border-y border-line py-1">
                     <Row label="Collateral (pre-filled)" value={`${fmtUsdc(plan.collateral)} mUSDC`} />
                     <Row label="If it pays at expiry" value={fmtSignedUsdc(plan.quote.profitIfWin)} tone="long" hint="(≈ your margin)" />
                     <Row label="Max loss" value={`${fmtUsdc(plan.quote.maxLoss)} mUSDC`} tone="short" />
@@ -193,12 +190,12 @@ export function ShieldView() {
                 {href ? (
                   <Link
                     href={href}
-                    className="block w-full rounded-md bg-accent px-4 py-3 text-center text-sm font-semibold text-bg hover:brightness-110"
+                    className="app-cta bg-accent text-bg"
                   >
-                    Open in the trade ticket →
+                    Open the hedge in the ticket <Arrow />
                   </Link>
                 ) : null}
-                <p className="text-[11px] leading-snug text-faint">
+                <p className="text-[13px] leading-relaxed text-faint">
                   Shield is a preset, not a separate product: it opens a normal Longshot position. Strike {K} is the closest
                   listed one to your liquidation price (${fmtNum(liq)}); the hedge settles on the pm-AMM outcome at expiry,
                   which can be before or after your perp would be liquidated.
@@ -209,19 +206,19 @@ export function ShieldView() {
         </Panel>
 
         <Panel title="Listed “SOL > $K” strikes">
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-white/[0.06]">
             {CANDIDATES.map((lm, i) => {
               const m = markets.data?.[i] ?? null;
               const s = m && now ? marketState(m, now) : null;
               const chosen = pick?.lm.pmMarket === lm.pmMarket;
               return (
-                <li key={lm.pmMarket} className={`flex items-center justify-between gap-3 px-4 py-2 text-sm ${chosen ? "bg-panel-2" : ""}`}>
+                <li key={lm.pmMarket} className={`relative flex min-h-12 items-center justify-between gap-3 px-5 py-3 text-sm ${chosen ? "bg-white/[0.05]" : ""}`}>
                   <span className={`truncate ${chosen ? "text-ink" : "text-dim"}`}>
-                    {chosen && <span className="mr-1.5 text-accent">●</span>}
+                    {chosen && <span className="absolute inset-y-0 left-0 w-0.5 bg-accent" aria-hidden="true" />}
                     {lm.label}
                   </span>
-                  <span className="num shrink-0 text-xs text-faint">
-                    {listings.data?.[i] === null ? "Unlisted on Longshot" : s ? (s.resolved || s.expired ? "closed" : `YES ${fmtPct(s.price)} · ${fmtTimeLeft(s.secondsLeft)}`) : "—"}
+                  <span className="num shrink-0 text-[13px] text-faint">
+                    {listings.data?.[i] === null ? "Not listed on Longshot" : s ? (s.resolved || s.expired ? "Closed" : `YES ${fmtPct(s.price)} · ${fmtTimeLeft(s.secondsLeft)}`) : "—"}
                   </span>
                 </li>
               );
@@ -247,10 +244,10 @@ function Field({
   const id = `f-${label.replace(/\W+/g, "-").toLowerCase()}`;
   return (
     <div>
-      <label htmlFor={id} className="mb-1.5 block text-xs text-dim">
+      <label htmlFor={id} className="label mb-2 block">
         {label}
       </label>
-      <div className="flex items-center rounded-md border border-line-strong bg-bg focus-within:border-dim">
+      <div className="app-field h-14">
         <input
           id={id}
           type="number"
@@ -259,9 +256,9 @@ function Field({
           step="any"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="num w-full bg-transparent px-3 py-2 text-ink outline-none"
+          className="num w-full bg-transparent px-4 text-xl font-medium text-ink outline-none"
         />
-        <span className="pr-3 text-xs text-faint">{unit}</span>
+        <span className="app-pill mr-3 text-dim">{unit}</span>
       </div>
     </div>
   );

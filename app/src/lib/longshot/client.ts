@@ -33,14 +33,17 @@ import type { RiskConfig, Side } from "./math";
 import { authorityPda, configPda, perpMarketPda, poolPda, positionPda } from "./pdas";
 
 export const PROGRAM_ID_MISSING_MESSAGE =
-  "NEXT_PUBLIC_LONGSHOT_PROGRAM_ID is not set (or invalid): add the deployed Longshot program id to app/.env.local";
+  "Trading opens when Longshot is live on devnet.";
 
 /** The pm-AMM swap inside the CPI is heavy; same budget the pm-AMM SDK uses for swaps. */
 const CU_LIMIT = 1_400_000;
 
 export function requireProgramId(): PublicKey {
   const id = longshotProgramId();
-  if (!id) throw new Error(PROGRAM_ID_MISSING_MESSAGE);
+  if (!id) {
+    if (process.env.NODE_ENV === "development") console.debug("Set NEXT_PUBLIC_LONGSHOT_PROGRAM_ID to the deployed devnet address.");
+    throw new Error(PROGRAM_ID_MISSING_MESSAGE);
+  }
   return id;
 }
 

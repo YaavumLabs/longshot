@@ -5,7 +5,8 @@ import { POSITIONS_POLL_MS } from "@/config/env";
 import { usePolling } from "@/hooks/use-polling";
 import { closePosition, fetchPositions, settlePosition, type PerpMarket, type Position } from "@/lib/longshot/client";
 import { markPosition, minUsdcOutForClose } from "@/lib/longshot/math";
-import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtSignedUsdc, fmtUsdc } from "@/lib/format";
+import NumberFlow from "@number-flow/react";
+import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtUsdc } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { Notice, Panel } from "./ui";
 import { useWallet } from "./wallet-provider";
@@ -71,27 +72,27 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
   const tradable = state && perp?.status === 0 ? !state.resolved && !state.expired : false;
 
   return (
-    <Panel title="Your positions" right={ready ? <span className="num text-[11px] text-faint">refreshes every 30 s</span> : null}>
+    <Panel title="Your positions" right={ready ? <span className="text-[13px] text-faint">Refreshes every 30 s</span> : null}>
       {listingReason || !owner ? (
-        <p className="px-4 py-6 text-sm text-faint">{listingReason ?? wallet.error ?? "Connecting burner wallet…"}</p>
+        <Empty>{listingReason ?? wallet.error ?? "Connecting burner wallet…"}</Empty>
       ) : positions.loading ? (
-        <p className="px-4 py-6 text-sm text-faint">Loading positions…</p>
+        <Empty>Loading positions…</Empty>
       ) : positions.error ? (
         <div className="p-4">
           <Notice tone="short">{positions.error}</Notice>
         </div>
       ) : !positions.data?.length ? (
-        <p className="px-4 py-6 text-sm text-faint">No open positions on this market.</p>
+        <Empty>No open positions on this market. Open one from the ticket.</Empty>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-white/[0.06]">
           {positions.data.map((pos) => {
             const mk = market && now && perp && mm !== undefined ? markPosition(market, pos, now, mm, perp.twap) : null;
             const lev = pos.collateral > 0 ? (pos.collateral + pos.debt) / pos.collateral : 0;
             const id = pos.publicKey.toBase58();
             const up = mk ? mk.pnl >= 0 : true;
             return (
-              <li key={id} className="grid gap-3 px-4 py-3 sm:grid-cols-[1fr_auto] sm:items-center">
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1 sm:grid-cols-4">
+              <li key={id} className="grid gap-4 px-5 py-5 sm:grid-cols-[1fr_auto] sm:items-center">
+                <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
                   <Cell label="Side">
                     <span className={pos.side === "long" ? "text-long" : "text-short"}>
                       {pos.side === "long" ? "Long" : "Short"} {lev.toFixed(1)}x
@@ -101,20 +102,20 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                   <Cell label={`Entry → now (${pos.side === "long" ? "YES" : "NO"})`}>
                     {fmtPrice(pos.entryPrice)} → {mk ? fmtPrice(mk.sideSpot) : "—"}
                   </Cell>
-                  <Cell label="Liq. at YES">
+                  <Cell label="Liquidation (YES)">
                     <span className={mk?.liquidatable ? "text-short" : ""}>{mk ? fmtPct(mk.liqProb) : "—"}</span>
                   </Cell>
                   <Cell label={mk?.closeOut != null ? "PnL (if closed now)" : "Marked PnL"}>
                     <span className={up ? "text-long" : "text-short"}>
-                      {mk ? `${fmtSignedUsdc(mk.pnl)} (${fmtSignedPct(mk.pnlPct)})` : "—"}
+                      {mk ? <><NumberFlow value={mk.pnl / 1_000_000} locales="en-US" format={{ minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }} /> ({fmtSignedPct(mk.pnlPct)})</> : "—"}
                     </span>
                   </Cell>
                   <Cell label="Health (TWAP)">{mk ? (state?.expired || state?.resolved ? "Ended" : mk.liquidatable ? "Below maintenance" : "Meets maintenance") : "—"}</Cell>
                   <Cell label="Tokens">{fmtUsdc(pos.tokens)}</Cell>
                   <Cell label="Debt">{fmtUsdc(pos.debt)}</Cell>
                   <Cell label="Account">
-                    <a className="hover:text-ink" href={solscanAccountUrl(id, "devnet")} target="_blank" rel="noreferrer">
-                      {id.slice(0, 4)}…{id.slice(-4)} ↗
+                    <a className="link hover:text-ink" href={solscanAccountUrl(id, "devnet")} target="_blank" rel="noreferrer">
+                      {id.slice(0, 4)}…{id.slice(-4)}
                     </a>
                   </Cell>
                 </div>
@@ -124,7 +125,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                       type="button"
                       disabled={busy !== null || !wallet.provider}
                       onClick={() => act(pos, "close")}
-                      className="rounded-md border border-line-strong px-3 py-1.5 text-xs text-ink hover:border-dim disabled:opacity-50"
+                      className="btn h-10 rounded-full bg-white/[0.07] px-5 text-sm font-semibold text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] hover:bg-ink hover:text-bg disabled:opacity-50"
                     >
                       {busy === id ? "Closing…" : "Close"}
                     </button>
@@ -133,14 +134,14 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                       type="button"
                       disabled={busy !== null || !wallet.provider}
                       onClick={() => act(pos, "settle")}
-                      className="rounded-md border border-accent/40 px-3 py-1.5 text-xs text-accent hover:bg-accent-deep/40 disabled:opacity-50"
+                      className="btn h-10 rounded-full bg-accent px-5 text-sm font-semibold text-bg hover:brightness-110 disabled:opacity-50"
                     >
                       {busy === id ? "Settling…" : "Settle"}
                     </button>
-                  ) : <span className="text-xs text-faint">{state ? "Awaiting settlement" : "Market data unavailable"}</span>}
+                  ) : <span className="text-[13px] text-faint">{state ? "Awaiting settlement" : "Market data unavailable"}</span>}
                 </div>
                 {mk?.liquidatable && (
-                  <p className="text-[11px] text-short sm:col-span-2">Below maintenance: a keeper can liquidate this position.</p>
+                  <p className="text-[13px] text-short sm:col-span-2">Below maintenance: a keeper can liquidate this position.</p>
                 )}
               </li>
             );
@@ -148,14 +149,14 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
         </ul>
       )}
       {msg && (
-        <div className="border-t border-line p-3">
+        <div className="border-t border-white/[0.07] p-4">
           <Notice tone={msg.ok ? "dim" : "short"}>
             {msg.text}
             {msg.sig && (
               <>
                 {" · "}
-                <a className="underline" href={solscanTxUrl(msg.sig, "devnet")} target="_blank" rel="noreferrer">
-                  view tx ↗
+                <a className="link" href={solscanTxUrl(msg.sig, "devnet")} target="_blank" rel="noreferrer">
+                  View transaction
                 </a>
               </>
             )}
@@ -169,8 +170,12 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
 function Cell({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="text-[10px] uppercase tracking-wider text-faint">{label}</div>
+      <div className="text-[13px] text-faint">{label}</div>
       <div className="num truncate text-sm text-ink">{children}</div>
     </div>
   );
+}
+
+function Empty({ children }: { children: React.ReactNode }) {
+  return <p className="px-4 py-8 text-center text-sm text-faint">{children}</p>;
 }
