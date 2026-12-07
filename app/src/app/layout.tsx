@@ -24,7 +24,8 @@ export const viewport: Viewport = {
 /** Bare shell. `(site)` is the landing page, `(app)` the trading app with its own header and styles. */
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    // The landing page sets the design kit's attributes on <html> before hydration.
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full">{children}</body>
     </html>
   );
