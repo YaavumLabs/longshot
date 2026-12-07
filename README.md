@@ -96,11 +96,9 @@ expiry**; it does not pay if SOL only touches K and recovers.
   error handling to `useBurnerWallet.ts`; a CommonJS port is in `bots/src/lib/pm-amm-helpers.cjs`).
 - [Anchor](https://www.anchor-lang.com) 1.2, [`libm`](https://crates.io/crates/libm) (normal CDF on-chain).
 - Phoenix public REST (`perp-api.phoenix.trade`, read-only) for the SOL reference price.
-- [tasteskill](https://github.com/Leonxlnx/taste-skill) 2.5.1 design kit (MIT, Leonxlnx): the CSS, motion
-  and moment scripts in `app/public/assets/` that style and animate the landing page (license in
-  `app/public/assets/LICENSE`).
-- UI libraries in the trading app: [Motion](https://motion.dev) (segmented control indicator),
-  [Recharts](https://recharts.org) (SOL and odds charts), [NumberFlow](https://number-flow.barvian.me) (animated numbers).
+- UI libraries in the app: [Motion](https://motion.dev) (landing page scroll and hover animation, segmented
+  controls), [Recharts](https://recharts.org) (SOL and odds charts), [NumberFlow](https://number-flow.barvian.me)
+  (animated numbers). The landing page sets its headlines in [Instrument Serif](https://fonts.google.com/specimen/Instrument+Serif) (OFL).
 
 Everything else in this repo was written during the hackathon (from Dec 7, 2026).
 

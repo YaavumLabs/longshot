@@ -16,8 +16,6 @@ const eslintConfig = defineConfig([
     ".next-*/**",
     // Third-party pm-AMM hackathon kit, copied unchanged.
     "src/lib/pm-amm-kit/**",
-    // Third-party tasteskill design kit served to the landing page, copied unchanged.
-    "public/assets/**",
   ]),
 ]);
 

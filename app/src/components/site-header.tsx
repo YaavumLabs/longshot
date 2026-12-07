@@ -10,11 +10,10 @@ export function SiteHeader() {
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg">
       <div className="mx-auto flex h-(--nav) max-w-[1280px] items-center gap-4 px-4 sm:gap-8 sm:px-6 lg:px-8">
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- full page load: the landing page brings its own kit scripts and <html> attributes. */}
-        <a href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Longshot home">
+        <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Longshot home">
           <Logo />
           <span className="text-[17px] font-semibold tracking-tight">Longshot</span>
-        </a>
+        </Link>
         <nav aria-label="App" className="hidden h-full items-center gap-6 md:flex">
           <Suspense fallback={<StaticNav />}>
             <NavLinks />
