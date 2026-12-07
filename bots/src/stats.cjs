@@ -77,6 +77,11 @@ async function main() {
         human.volume += n(e.data.proceeds);
         human.pmFees += Math.round((n(e.data.proceeds) * FEE_BPS) / (10_000 - FEE_BPS));
       }
+    } else if (e.name === "positionReduced") {
+      // A partial liquidation: one more pm-AMM sell, the position stays open.
+      human.liquidations++;
+      human.volume += n(e.data.proceeds);
+      human.pmFees += Math.round((n(e.data.proceeds) * FEE_BPS) / (10_000 - FEE_BPS));
     }
   }
 

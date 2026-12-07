@@ -154,6 +154,56 @@ pub fn split_proceeds(proceeds: u64, debt: u64, bonus_bps: u16) -> Split {
     }
 }
 
+/// What a partial liquidation changes: the position keeps `tokens_left` and
+/// `debt_left`; nothing is written off, because the remaining tokens still
+/// back the remaining debt. The liquidator bonus comes only out of proceeds
+/// above the debt, as in a full liquidation.
+#[derive(Debug, PartialEq, Eq)]
+pub struct PartialFill {
+    pub repay: u64,
+    pub bonus: u64,
+    pub to_owner: u64,
+    pub tokens_left: u64,
+    pub debt_left: u64,
+    /// Share of the position's notional and collateral that left with `sold`.
+    pub notional_released: u64,
+    pub collateral_released: u64,
+}
+
+/// A partial liquidation may sell at most half of the position (close factor)
+/// and must leave tokens worth at least `min_value` at `price`, so it never
+/// leaves dust that a later full liquidation could not sell.
+pub fn partial_size_ok(tokens: u64, sold: u64, price: u64, min_value: u64) -> bool {
+    sold > 0 && sold <= tokens / 2 && token_value(tokens - sold, price) >= min_value
+}
+
+/// Apply the sale of `sold` of a position's `tokens` that returned `proceeds`.
+/// Only call after `partial_size_ok`.
+pub fn partial_liquidation(
+    tokens: u64,
+    debt: u64,
+    notional: u64,
+    collateral: u64,
+    sold: u64,
+    proceeds: u64,
+    bonus_bps: u16,
+) -> PartialFill {
+    debug_assert!(sold > 0 && sold < tokens);
+    let share = |x: u64| (x as u128 * sold as u128 / tokens as u128) as u64;
+    let repay = proceeds.min(debt);
+    let rest = proceeds - repay;
+    let bonus = (rest as u128 * bonus_bps as u128 / BPS as u128) as u64;
+    PartialFill {
+        repay,
+        bonus,
+        to_owner: rest - bonus,
+        tokens_left: tokens - sold,
+        debt_left: debt - repay,
+        notional_released: share(notional),
+        collateral_released: share(collateral),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,5 +302,50 @@ mod tests {
             Split { repay: 300, bad_debt: 100, bonus: 0, to_owner: 0 }
         );
         assert_eq!(liquidation_min_out(1_000_000, 1_500), 830_000);
+    }
+
+    #[test]
+    fn partial_fill_repays_without_writing_off_debt() {
+        // Sell 40 of 100 tokens for 300 against 400 of debt.
+        assert_eq!(
+            partial_liquidation(100, 400, 500, 100, 40, 300, 1_000),
+            PartialFill {
+                repay: 300,
+                bonus: 0,
+                to_owner: 0,
+                tokens_left: 60,
+                debt_left: 100,
+                notional_released: 200,
+                collateral_released: 40,
+            }
+        );
+        // A partial that clears the debt pays the bonus out of the surplus only.
+        assert_eq!(
+            partial_liquidation(100, 400, 500, 100, 90, 500, 1_000),
+            PartialFill {
+                repay: 400,
+                bonus: 10,
+                to_owner: 90,
+                tokens_left: 10,
+                debt_left: 0,
+                notional_released: 450,
+                collateral_released: 90,
+            }
+        );
+        // Rounding never releases more than the position held.
+        let f = partial_liquidation(3, 10, 7, 2, 1, 0, 1_000);
+        assert_eq!((f.notional_released, f.collateral_released, f.debt_left), (2, 0, 10));
+    }
+
+    #[test]
+    fn partial_size_rules() {
+        // 1000 tokens at 0.5: half is the most one partial may sell.
+        assert!(partial_size_ok(1_000_000_000, 500_000_000, 500_000, 1_000_000));
+        assert!(!partial_size_ok(1_000_000_000, 500_000_001, 500_000, 1_000_000));
+        assert!(!partial_size_ok(1_000_000_000, 0, 500_000, 1_000_000));
+        // What is left must be worth at least the minimum (1 USDC here).
+        assert!(partial_size_ok(4_000_000, 2_000_000, 500_000, 1_000_000));
+        assert!(partial_size_ok(3_000_000, 1_000_000, 500_000, 1_000_000)); // leaves exactly 1 USDC
+        assert!(!partial_size_ok(3_000_000, 1_500_000, 500_000, 1_000_000)); // leaves 0.75 USDC
     }
 }

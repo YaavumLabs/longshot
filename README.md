@@ -74,9 +74,12 @@ expiry**; it does not pay if SOL only touches K and recovers.
   A well-funded attacker can still move a thin pm-AMM market.
 - **Liquidation needs a fill near the mark.** A liquidation sale must land within
   `liq_max_slippage_bps` (plus the 2% fee) of the TWAP value. In a thin market or after a price
-  gap it can revert until the price recovers; at expiry, settlement closes the position and books
-  any bad debt. Closes that leave debt unpaid must meet the same bound. Partial liquidation is not
-  built yet.
+  gap the full sale can revert. `liquidate_partial` then sells part of the position under the
+  same bound and repays debt with it; the keeper falls back to 1/2, 1/4 and 1/10 of the position.
+  A partial sells at most half and leaves at least 1 USDC of value, so no dust is left behind.
+  If even a tenth cannot fill, the position waits for the price to recover or for settlement at
+  expiry, which books any bad debt. A partial pays the liquidator a bonus only from proceeds
+  above the debt. Closes that leave debt unpaid must meet the same bound.
 - **Admin.** Only the program's upgrade authority can initialize it; the admin then sets risk
   parameters, lists markets and manages pool liquidity. Settlement payouts owed to positions are
   reserved in the pool and cannot be lent out or withdrawn.

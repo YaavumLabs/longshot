@@ -9,6 +9,10 @@ const { positionHealth } = require("./lib/longshot-math.cjs");
 
 const ONCE = process.argv.includes("--once");
 const LOOP_SECS = 15; // pm-AMM kit RPC guidance: poll >= 15 s
+// When the full sale cannot fill near the TWAP (thin pool, price gap), sell
+// this share of the position instead, largest first. Failed attempts stop at
+// preflight simulation, so they cost no fee.
+const PARTIAL_DIVISORS = [2, 4, 10];
 
 async function send(label, builder, pre = []) {
   try {
@@ -19,6 +23,29 @@ async function send(label, builder, pre = []) {
   } catch (e) {
     console.error(`  ${label} failed: ${e.message.split("\n")[0]}`);
     return null;
+  }
+}
+
+async function liquidate(program, keypair, ids, perpMarket, position, pos, pmAccounts, pre) {
+  const shared = {
+    liquidator: keypair.publicKey,
+    config: ids.config,
+    pool: ids.pool,
+    perpMarket,
+    position,
+    ownerUsdc: c.ata(c.USDC_MINT, pos.owner),
+    liquidatorUsdc: c.ata(c.USDC_MINT, keypair.publicKey),
+    pm: pmAccounts,
+  };
+  // The owner may have closed its USDC account; recreate it so the payout lands.
+  const prepend = [...pre, c.createAtaIx(keypair.publicKey, pos.owner)];
+  const full = program.methods.liquidate().accountsPartial({ ...shared, owner: pos.owner });
+  if (await send("liquidate", full, prepend)) return;
+  for (const div of PARTIAL_DIVISORS) {
+    const tokens = pos.tokens.divn(div);
+    if (tokens.isZero()) return;
+    const part = program.methods.liquidatePartial(tokens).accountsPartial(shared);
+    if (await send(`liquidate_partial 1/${div}`, part, prepend)) return;
   }
 }
 
@@ -58,22 +85,7 @@ async function tick({ keypair, pm }, program) {
         const h = positionHealth(pos, mk, params, now);
         if (!h.liquidatable) continue;
         console.log(`  liquidating ${position.toBase58().slice(0, 8)}… value ${h.value} debt ${pos.debt} mm ${h.mm}bps`);
-        await send(
-          "liquidate",
-          program.methods.liquidate().accountsPartial({
-            liquidator: keypair.publicKey,
-            owner: pos.owner,
-            config: ids.config,
-            pool: ids.pool,
-            perpMarket,
-            position,
-            ownerUsdc: c.ata(c.USDC_MINT, pos.owner),
-            liquidatorUsdc: c.ata(c.USDC_MINT, keypair.publicKey),
-            pm: pmAccounts,
-          }),
-          // The owner may have closed its USDC account; recreate it so the payout lands.
-          [...pre, c.createAtaIx(keypair.publicKey, pos.owner)],
-        );
+        await liquidate(program, keypair, ids, perpMarket, position, pos, pmAccounts, pre);
       }
     }
 

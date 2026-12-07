@@ -8,10 +8,10 @@ use anchor_spl::token::{self, TokenAccount, TransferChecked};
 use super::{mul_div, pay_from_pool, release_position};
 use crate::constants::*;
 use crate::errors::LongshotError;
-use crate::events::{PositionClosed, PositionOpened};
+use crate::events::{PositionClosed, PositionOpened, PositionReduced};
 use crate::math;
 use crate::pm::*;
-use crate::state::{Config, PerpMarket, Pool, Position, Side};
+use crate::state::{Config, ConfigParams, PerpMarket, Pool, Position, Side};
 
 // ------------------------------------------------------------- open_position
 
@@ -310,22 +310,9 @@ pub fn handle_liquidate(mut ctx: Context<Liquidate>) -> Result<()> {
     let a = &mut ctx.accounts;
     let p = a.config.params;
     let m = a.pm.load(&a.perp_market, &a.config)?;
-    require!(!m.resolved, LongshotError::MarketResolved);
-    require!(now < m.end_ts, LongshotError::MarketExpired);
-    require!(
-        now - a.perp_market.last_update_ts <= p.max_staleness_secs as i64,
-        LongshotError::StaleFeed
-    );
-
     let pos = (**a.position).clone();
-    let band = math::taper_band(m.start_ts, m.end_ts, now, &p.taper_time_left_bps);
-    let mm = p.taper_maintenance_bps[band];
-    let value = math::token_value(pos.tokens, math::side_price(pos.side, a.perp_market.twap));
-    require!(
-        math::is_liquidatable(value, pos.debt, mm),
-        LongshotError::NotLiquidatable
-    );
-
+    let price = liquidatable_price(&p, &a.perp_market, &m, &pos, now)?;
+    let value = math::token_value(pos.tokens, price);
     let min_out = math::liquidation_min_out(value, p.liq_max_slippage_bps);
     let before = a.pm.pool_vault.amount;
     a.pm.swap(sell_direction(pos.side), pos.tokens, min_out, a.pool.authority_bump)?;
@@ -365,6 +352,150 @@ pub fn handle_liquidate(mut ctx: Context<Liquidate>) -> Result<()> {
         bad_debt: split.bad_debt,
         bonus: split.bonus,
         to_owner: split.to_owner,
+        liquidator: a.liquidator.key(),
+        ts: now,
+    });
+    Ok(())
+}
+
+/// Checks a position can be liquidated now and returns its side-token TWAP
+/// price: live market, fresh feed, equity below the current maintenance margin.
+fn liquidatable_price(
+    p: &ConfigParams,
+    market: &PerpMarket,
+    m: &PmMarket,
+    pos: &Position,
+    now: i64,
+) -> Result<u64> {
+    require!(!m.resolved, LongshotError::MarketResolved);
+    require!(now < m.end_ts, LongshotError::MarketExpired);
+    require!(
+        now - market.last_update_ts <= p.max_staleness_secs as i64,
+        LongshotError::StaleFeed
+    );
+    let band = math::taper_band(m.start_ts, m.end_ts, now, &p.taper_time_left_bps);
+    let price = math::side_price(pos.side, market.twap);
+    require!(
+        math::is_liquidatable(math::token_value(pos.tokens, price), pos.debt, p.taper_maintenance_bps[band]),
+        LongshotError::NotLiquidatable
+    );
+    Ok(price)
+}
+
+// --------------------------------------------------------- liquidate_partial
+
+#[derive(Accounts)]
+pub struct LiquidatePartial<'info> {
+    pub liquidator: Signer<'info>,
+    #[account(seeds = [CONFIG_SEED], bump = config.bump)]
+    pub config: Box<Account<'info, Config>>,
+    #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]
+    pub pool: Box<Account<'info, Pool>>,
+    #[account(
+        mut,
+        seeds = [PERP_MARKET_SEED, perp_market.pm_market.as_ref()],
+        bump = perp_market.bump,
+    )]
+    pub perp_market: Box<Account<'info, PerpMarket>>,
+    #[account(
+        mut,
+        has_one = perp_market,
+        seeds = [
+            POSITION_SEED,
+            perp_market.key().as_ref(),
+            position.owner.as_ref(),
+            position.position_id.to_le_bytes().as_ref(),
+        ],
+        bump = position.bump,
+    )]
+    pub position: Box<Account<'info, Position>>,
+    #[account(mut, token::mint = config.collateral_mint, token::authority = position.owner)]
+    pub owner_usdc: Box<Account<'info, TokenAccount>>,
+    #[account(mut, token::mint = config.collateral_mint)]
+    pub liquidator_usdc: Box<Account<'info, TokenAccount>>,
+    pub pm: PmTrade<'info>,
+}
+
+/// Sells `tokens` of a liquidatable position, when selling all of it cannot
+/// fill within the slippage bound (a thin pool or a price gap). At most half
+/// per call, and what stays must be worth at least `min_collateral`. Same checks
+/// and the same fill bound as `liquidate`, applied to the part sold. The
+/// proceeds repay debt; the rest of the position stays open with what is left.
+pub fn handle_liquidate_partial(mut ctx: Context<LiquidatePartial>, tokens: u64) -> Result<()> {
+    let now = Clock::get()?.unix_timestamp;
+    let a = &mut ctx.accounts;
+    let p = a.config.params;
+    let m = a.pm.load(&a.perp_market, &a.config)?;
+    let pos = (**a.position).clone();
+    let price = liquidatable_price(&p, &a.perp_market, &m, &pos, now)?;
+    require!(
+        math::partial_size_ok(pos.tokens, tokens, price, p.min_collateral),
+        LongshotError::InvalidPartialSize
+    );
+
+    let min_out = math::liquidation_min_out(math::token_value(tokens, price), p.liq_max_slippage_bps);
+    let before = a.pm.pool_vault.amount;
+    a.pm.swap(sell_direction(pos.side), tokens, min_out, a.pool.authority_bump)?;
+    a.pm.reload_balances()?;
+    let proceeds = a.pm.pool_vault.amount.saturating_sub(before);
+
+    let fill = math::partial_liquidation(
+        pos.tokens,
+        pos.debt,
+        pos.notional,
+        pos.collateral,
+        tokens,
+        proceeds,
+        p.liq_bonus_bps,
+    );
+    let bump = a.pool.authority_bump;
+    pay_from_pool(
+        &a.pm.token_program,
+        &a.pm.collateral_mint,
+        &a.pm.pool_vault,
+        a.owner_usdc.to_account_info(),
+        a.pm.authority.to_account_info(),
+        bump,
+        fill.to_owner,
+    )?;
+    pay_from_pool(
+        &a.pm.token_program,
+        &a.pm.collateral_mint,
+        &a.pm.pool_vault,
+        a.liquidator_usdc.to_account_info(),
+        a.pm.authority.to_account_info(),
+        bump,
+        fill.bonus,
+    )?;
+
+    a.pool.total_borrowed = a.pool.total_borrowed.saturating_sub(fill.repay);
+    a.pool.total_liquidation_bonus = a.pool.total_liquidation_bonus.saturating_add(fill.bonus);
+    let market = &mut a.perp_market;
+    if pos.side == SIDE_LONG {
+        market.long_notional = market.long_notional.saturating_sub(fill.notional_released);
+        market.long_tokens = market.long_tokens.saturating_sub(tokens);
+    } else {
+        market.short_notional = market.short_notional.saturating_sub(fill.notional_released);
+        market.short_tokens = market.short_tokens.saturating_sub(tokens);
+    }
+    let position = &mut a.position;
+    position.tokens = fill.tokens_left;
+    position.debt = fill.debt_left;
+    position.notional -= fill.notional_released;
+    position.collateral -= fill.collateral_released;
+
+    emit!(PositionReduced {
+        position: position.key(),
+        owner: pos.owner,
+        perp_market: pos.perp_market,
+        side: pos.side,
+        tokens_sold: tokens,
+        proceeds,
+        repay: fill.repay,
+        bonus: fill.bonus,
+        to_owner: fill.to_owner,
+        tokens_left: fill.tokens_left,
+        debt_left: fill.debt_left,
         liquidator: a.liquidator.key(),
         ts: now,
     });

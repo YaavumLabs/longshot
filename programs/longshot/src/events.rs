@@ -50,6 +50,24 @@ pub struct PositionClosed {
     pub ts: i64,
 }
 
+/// A liquidation that sold `tokens_sold` and left the rest of the position open.
+#[event]
+pub struct PositionReduced {
+    pub position: Pubkey,
+    pub owner: Pubkey,
+    pub perp_market: Pubkey,
+    pub side: u8,
+    pub tokens_sold: u64,
+    pub proceeds: u64,
+    pub repay: u64,
+    pub bonus: u64,
+    pub to_owner: u64,
+    pub tokens_left: u64,
+    pub debt_left: u64,
+    pub liquidator: Pubkey,
+    pub ts: i64,
+}
+
 #[event]
 pub struct MarketSettled {
     pub perp_market: Pubkey,

@@ -32,6 +32,7 @@ Pinning the binaries keeps the tests stable if pm-AMM is upgraded. Dump again an
 | `open_position` | ~251k |
 | `close_position` | ~487k |
 | `liquidate` | ~557k |
+| `liquidate_partial` | ~515k |
 | `update_twap` | ~11k |
 | `settle_market` | ~60k |
 

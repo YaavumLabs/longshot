@@ -8,7 +8,7 @@ use anchor_spl::{associated_token, token};
 use longshot::accounts as acc;
 use longshot::instruction as data;
 use longshot::pm_amm;
-use longshot::state::{ConfigParams, Side};
+use longshot::state::{Config, ConfigParams, Side};
 use solana_keypair::Keypair;
 
 fn longshot_ix(accounts: impl ToAccountMetas, data: impl InstructionData) -> Instruction {
@@ -165,6 +165,36 @@ impl Env {
                 pm: self.pm_trade(),
             },
             data::Liquidate {},
+        );
+        self.send(&[ix], &[liquidator])
+    }
+
+    pub fn config_state(&self) -> Config {
+        self.load(&self.config())
+    }
+
+    /// Rewrites one config parameter set, keeping the protocol unpaused.
+    pub fn update_config(&mut self, params: ConfigParams) -> TxResult {
+        let ix = longshot_ix(
+            acc::UpdateConfig { admin: self.admin.pubkey(), config: self.config() },
+            data::UpdateConfig { params, paused: false },
+        );
+        self.send_admin(ix)
+    }
+
+    pub fn liquidate_partial(&mut self, liquidator: &Keypair, owner: &Pubkey, id: u64, tokens: u64) -> TxResult {
+        let ix = longshot_ix(
+            acc::LiquidatePartial {
+                liquidator: liquidator.pubkey(),
+                config: self.config(),
+                pool: self.pool(),
+                perp_market: self.perp_market(),
+                position: self.position_address(owner, id),
+                owner_usdc: self.ata(owner, &self.usdc),
+                liquidator_usdc: self.ata(&liquidator.pubkey(), &self.usdc),
+                pm: self.pm_trade(),
+            },
+            data::LiquidatePartial { tokens },
         );
         self.send(&[ix], &[liquidator])
     }
