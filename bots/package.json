@@ -13,7 +13,8 @@
     "stats": "node src/stats.cjs",
     "publish-stats": "node src/publish-stats.cjs",
     "fair": "node src/fair.cjs",
-    "trade": "node src/trade.cjs"
+    "trade": "node src/trade.cjs",
+    "e2e": "node src/e2e.cjs"
   },
   "dependencies": {
     "@anchor-lang/core": "^1.0.1",

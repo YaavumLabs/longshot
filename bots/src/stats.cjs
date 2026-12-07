@@ -26,6 +26,19 @@ function plain(data) {
   return out;
 }
 
+/** TEAM_WALLETS (comma-separated) plus the builder wallet from KEYPAIR_PATH. */
+function teamWalletSet() {
+  const set = new Set((process.env.TEAM_WALLETS || "").split(",").map((w) => w.trim()).filter(Boolean));
+  if (process.env.KEYPAIR_PATH) {
+    try {
+      set.add(c.loadKeypair("KEYPAIR_PATH").publicKey.toBase58());
+    } catch (e) {
+      console.warn(`stats: cannot read KEYPAIR_PATH (${e.message}); the builder wallet is not excluded`);
+    }
+  }
+  return set;
+}
+
 async function main() {
   const connection = new Connection(c.RPC_URL, "confirmed");
   const readOnlyWallet = { publicKey: c.PM_AMM_PROGRAM_ID, signTransaction: async (t) => t, signAllTransactions: async (t) => t };
@@ -60,28 +73,33 @@ async function main() {
 
   const n = (v) => Number(v);
   const users = new Set();
-  const human = { opens: 0, closes: 0, liquidations: 0, settlements: 0, volume: 0, pmFees: 0 };
+  const blank = () => ({ opens: 0, closes: 0, liquidations: 0, settlements: 0, volume: 0, pmFees: 0 });
+  const human = blank();
+  // Builder and test wallets (e2e.cjs) are counted apart, never as human activity.
+  const teamWallets = teamWalletSet();
+  const team = blank();
   for (const e of cache.events) {
+    const b = teamWallets.has(e.data.owner) ? team : human;
     if (e.name === "positionOpened") {
-      users.add(e.data.owner);
-      human.opens++;
-      human.volume += n(e.data.notional);
-      human.pmFees += Math.floor((n(e.data.notional) * FEE_BPS) / 10_000);
+      if (b === human) users.add(e.data.owner);
+      b.opens++;
+      b.volume += n(e.data.notional);
+      b.pmFees += Math.floor((n(e.data.notional) * FEE_BPS) / 10_000);
     } else if (e.name === "positionClosed") {
       const reason = n(e.data.reason);
-      if (reason === 0) human.closes++;
-      if (reason === 1) human.liquidations++;
-      if (reason === 2) human.settlements++;
+      if (reason === 0) b.closes++;
+      if (reason === 1) b.liquidations++;
+      if (reason === 2) b.settlements++;
       if (reason !== 2) {
         // Sell fee is 2% of the gross curve output: proceeds = 0.98 × gross.
-        human.volume += n(e.data.proceeds);
-        human.pmFees += Math.round((n(e.data.proceeds) * FEE_BPS) / (10_000 - FEE_BPS));
+        b.volume += n(e.data.proceeds);
+        b.pmFees += Math.round((n(e.data.proceeds) * FEE_BPS) / (10_000 - FEE_BPS));
       }
     } else if (e.name === "positionReduced") {
       // A partial liquidation: one more pm-AMM sell, the position stays open.
-      human.liquidations++;
-      human.volume += n(e.data.proceeds);
-      human.pmFees += Math.round((n(e.data.proceeds) * FEE_BPS) / (10_000 - FEE_BPS));
+      b.liquidations++;
+      b.volume += n(e.data.proceeds);
+      b.pmFees += Math.round((n(e.data.proceeds) * FEE_BPS) / (10_000 - FEE_BPS));
     }
   }
 
@@ -111,6 +129,12 @@ async function main() {
       volume: usdc(human.volume),
       pmAmmFees: usdc(human.pmFees),
     },
+    team: {
+      wallets: teamWallets.size,
+      trades: team.opens + team.closes + team.liquidations,
+      volume: usdc(team.volume),
+      pmAmmFees: usdc(team.pmFees),
+    },
     bot: {
       users: bot.wallets.size,
       trades: bot.trades,
@@ -119,7 +143,8 @@ async function main() {
     },
     method:
       "Human = Longshot program events (every open/close/liquidation is a pm-AMM swap via CPI). " +
-      "Fees = 2% of the USDC leg. Bot = Fair-Value Vault wallet swaps, logged by the bot.",
+      "Fees = 2% of the USDC leg. Team = builder and test wallets (end-to-end checks), not counted as human. " +
+      "Bot = Fair-Value Vault wallet swaps, logged by the bot.",
   };
   fs.writeFileSync(path.join(c.DATA_DIR, "stats.json"), JSON.stringify(stats, null, 2));
   const pub = path.join(ROOT, "app", "public");
