@@ -19,6 +19,7 @@ const { PublicKey } = require("@solana/web3.js");
 const { BN } = require("@anchor-lang/core");
 const c = require("./lib/common.cjs");
 const { quoteSwap, minOutput, marketState } = require("./lib/pm-amm-helpers.cjs");
+const { phi } = require("@pm-amm/sdk/math");
 const { positionHealth, tokenValue, sidePrice } = require("./lib/longshot-math.cjs");
 
 function arg(name, def) {
@@ -89,7 +90,29 @@ async function preflight(ctx, program, ids, market) {
   if (sol < 0.05) problems.push("wallet needs at least 0.05 SOL for fees");
   if (free < notional - COLLATERAL) problems.push("pool has too little free liquidity: node src/admin.cjs seed <usdc>");
   if (wallet < COLLATERAL + CHUNK) problems.push(`wallet needs at least ${usdc(COLLATERAL + CHUNK)} mUSDC (collateral + one push chunk)`);
+  problems.push(...capProblems(market, s, notional, await program.account.config.fetch(ids.config)));
+  // The keeper cannot liquidate its own position: liquidator_usdc would be the
+  // owner's account too (ConstraintDuplicateMutableAccount).
+  const keeper = c.loadKeypair("KEEPER_KEYPAIR_PATH").publicKey;
+  const keeperSol = (await connection.getBalance(keeper)) / 1e9;
+  console.log(`keeper ${keeper.toBase58()}: ${keeperSol.toFixed(3)} SOL`);
+  if (keeper.equals(keypair.publicKey)) problems.push("set KEEPER_KEYPAIR_PATH to a wallet other than KEYPAIR_PATH (a trader cannot liquidate itself)");
+  else if (keeperSol < 0.01) problems.push("keeper wallet needs at least 0.01 SOL for fees");
   return { notional, problems };
+}
+
+/** The open_position size limits: open interest per side and size per position, both from V(P). */
+function capProblems(market, s, notional, config) {
+  const { oiCapBps, positionCapBps, minCollateral } = config.params;
+  const depth = s.lEff * phi((s.y - s.x) / s.lEff);
+  const sideCap = Math.floor((depth * oiCapBps) / 10_000);
+  const positionCap = Math.floor((sideCap * positionCapBps) / 10_000);
+  const room = Math.min(sideCap - Number(market.mk.longNotional), positionCap);
+  const maxCollateral = Math.floor((room * 10_000) / LEVERAGE_BPS) / 1e6;
+  console.log(`caps: V(P) ${usdc(depth)}, side ${usdc(sideCap)}, position ${usdc(positionCap)}; notional ${usdc(notional)}`);
+  if (notional <= room) return [];
+  if (maxCollateral * 1e6 < Number(minCollateral)) return ["market too shallow for the minimum collateral at this leverage"];
+  return [`notional over the market caps: use --collateral ${maxCollateral.toFixed(2)} or less`];
 }
 
 async function open(ctx, program, ids, market) {
@@ -99,6 +122,12 @@ async function open(ctx, program, ids, market) {
   const positionId = new BN(Date.now());
   const position = ids.position(market.perpMarket, me, positionId.toString());
   const { accounts, pre } = c.pmTradeAccounts(program.programId, me, market.pmMarket, market.m);
+  // A fresh or idle market has a stale TWAP and open_position rejects it
+  // (StaleFeed): crank it in the same transaction.
+  const crank = await program.methods
+    .updateTwap()
+    .accountsPartial({ config: ids.config, perpMarket: market.perpMarket, pmMarket: market.pmMarket })
+    .instruction();
   const sig = await c.withRetry(() =>
     program.methods
       .openPosition(positionId, { long: {} }, new BN(COLLATERAL), LEVERAGE_BPS, new BN(minOutput(q, OPEN_SLIPPAGE_BPS)))
@@ -111,7 +140,7 @@ async function open(ctx, program, ids, market) {
         traderUsdc: c.ata(c.USDC_MINT, me),
         pm: accounts,
       })
-      .preInstructions([c.heavyCu(), ...pre])
+      .preInstructions([c.heavyCu(), crank, ...pre])
       .rpc(),
   );
   record("open", sig, { position: position.toBase58(), market: market.pmMarket.toBase58() });
@@ -223,6 +252,9 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(`e2e failed: ${e.message}`);
+  // A SendTransactionError built the old way reads "Unknown action 'undefined'";
+  // the transaction message and program logs carry the real cause.
+  console.error(`e2e failed: ${e.transactionMessage || e.message}`);
+  for (const line of (e.transactionLogs || e.logs || []).slice(-15)) console.error(`  ${line}`);
   process.exit(1);
 });
