@@ -132,6 +132,7 @@ node bots/src/keeper.cjs               # TWAP crank + liquidations + settlement
 node bots/src/vault.cjs                # fair-value trading on the pm-AMM
 node bots/src/ladder.cjs resolve       # after expiry
 node bots/src/stats.cjs                # traction numbers → app/public/stats.json
+node bots/src/e2e.cjs --keeper         # go/no-go: open → push price → liquidation, with Solscan links
 
 cp app/.env.example app/.env.local     # set NEXT_PUBLIC_LONGSHOT_PROGRAM_ID
 pnpm dev

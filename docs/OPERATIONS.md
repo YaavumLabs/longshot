@@ -30,6 +30,23 @@ supervisor and its children.
 New ladder rungs are written to `app/src/config/markets.json`. Commit that file
 through a PR so the deployed app shows them.
 
+## End-to-end check (go/no-go)
+
+```bash
+node src/e2e.cjs --dry-run          # preflight: SOL, mUSDC, pool liquidity, chosen market
+node src/e2e.cjs --keeper           # full cycle; --keeper cranks inline if ops.cjs is not running
+```
+
+It opens a 5x long (`--collateral 5 --leverage 5`) on a live listed market,
+taking our own ladder rungs first. It then buys NO in `--chunk` steps (100 mUSDC,
+at most `--max-push` 2000) until spot is under the liquidation price, and waits
+up to `--timeout` minutes for the keeper to liquidate. Finally it sells the NO
+back. Every step prints a Solscan link and is appended to
+`bots/data/e2e.jsonl`. Exit code 0 means the position was liquidated.
+
+The builder wallet trades in this test, so `stats.cjs` reports its trades under
+`team` (plus any `TEAM_WALLETS`), never as human activity.
+
 ## Live stats for the app
 
 The `/stats` page fetches `NEXT_PUBLIC_STATS_URL`. Set it on the app's host to
@@ -54,6 +71,7 @@ vault, because the bot numbers come from its local log.
 | `STATS_MINS` | 15 | |
 | `LADDER_LEAD_MINS` | 60 | |
 | `LADDER_ARGS` | `--hours 6 --rungs 2 --step 1 --seed 50` | |
+| `TEAM_WALLETS` | | Comma-separated wallets whose Longshot trades count as team tests, not human. The builder wallet is always included. |
 | `STATS_REPO` / `STATS_BRANCH` | `YaavumLabs/longshot` / `stats` | Where `--publish` writes. |
 | `GITHUB_TOKEN` | `gh auth token` | Needs contents:write on `STATS_REPO`. Never logged. |
 
