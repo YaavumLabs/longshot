@@ -53,23 +53,18 @@ export function WalletChip() {
 
   if (!address) {
     return (
-      <span className="flex h-9 items-center gap-2 rounded-md border border-line bg-panel px-3 text-[13px] text-dim">
-        <span className="live-dot h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+      <span className="flex h-10 items-center rounded-full bg-white/[0.06] px-4 text-[13px] text-dim shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09)]">
         {w.error ?? "Creating wallet…"}
       </span>
     );
   }
 
-  const unfunded = w.fund?.funded === false;
-  const dot = unfunded ? "bg-accent" : w.status === "ready" ? "bg-long" : w.status === "error" ? "bg-short" : "bg-accent live-dot";
-
   return (
     <details ref={menuRef} className="group relative">
       <summary
         aria-label={`Burner wallet ${shortAddr(address)}`}
-        className="btn flex h-9 cursor-pointer items-center gap-2.5 rounded-md border border-line bg-panel px-3 text-sm hover:border-line-strong group-open:border-line-strong"
+        className="btn flex h-10 cursor-pointer items-center gap-2.5 rounded-full bg-white/[0.06] px-4 text-sm shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09)] hover:bg-white/[0.1] group-open:bg-white/[0.1]"
       >
-        <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />
         <span className="num text-ink">{shortAddr(address)}</span>
         {w.fund?.funded === false && <span className="text-[13px] text-accent">{w.fund.status === 429 ? "Faucet busy" : "Not funded"}</span>}
         <span className="hidden h-4 w-px bg-line-strong sm:block" aria-hidden="true" />
@@ -80,11 +75,11 @@ export function WalletChip() {
           <path d="M3 4.5 6 7.5 9 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       </summary>
-      <div className="absolute right-0 z-40 mt-2 max-h-[75dvh] w-80 overflow-auto rounded-lg border border-line-strong bg-panel shadow-2xl shadow-black/50">
+      <div className="app-card absolute right-0 z-40 mt-3 max-h-[75dvh] w-80 overflow-auto bg-panel shadow-2xl shadow-black/60">
         <div className="border-b border-line p-4">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Burner wallet</span>
-            <span className="inline-flex h-6 items-center rounded-sm border border-line-strong bg-panel-2 px-2 text-[13px] font-medium text-accent">Devnet</span>
+            <span className="app-pill text-accent">Devnet</span>
           </div>
           <button
             type="button"
@@ -104,7 +99,7 @@ export function WalletChip() {
             type="button"
             disabled={w.status === "funding" || w.status === "loading"}
             onClick={() => w.requestFunds()}
-            className="btn h-11 w-full rounded-md bg-accent text-sm font-semibold text-bg hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60"
+            className="app-cta bg-accent text-bg"
           >
             {w.status === "funding" ? "Funding…" : "Get test funds"}
           </button>

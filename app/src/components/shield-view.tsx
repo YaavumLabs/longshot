@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { LISTED_MARKETS } from "@/config/markets";
 import { useMarkets, useListings } from "@/hooks/use-markets";
 import { useNow } from "@/hooks/use-now";
@@ -72,9 +72,9 @@ export function ShieldView() {
       : null;
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[384px_minmax(0,1fr)]">
+    <div className="grid gap-6 lg:grid-cols-[404px_minmax(0,1fr)]">
       <Panel title="Your Phoenix perp">
-        <div className="space-y-4 p-4">
+        <div className="space-y-5 p-5">
           <Segmented
             label="Perp side"
             value={perpSide}
@@ -95,27 +95,32 @@ export function ShieldView() {
               <label htmlFor="hedge-lev" className="label">
                 Hedge leverage (Longshot)
               </label>
-              <span className={`num text-lg font-medium ${hedgeSide === "long" ? "text-long" : "text-short"}`}>{hedgeLev.toFixed(1)}x</span>
+              <span className={`num text-[24px] leading-none font-medium tracking-tight ${hedgeSide === "long" ? "text-long" : "text-short"}`}>{hedgeLev.toFixed(1)}x</span>
             </div>
             <input
               id="hedge-lev"
               type="range"
-              className="lev w-full"
+              className="ls-range mt-2"
               min={MIN_LEVERAGE}
               max={MAX_LEVERAGE}
               step={LEVERAGE_STEP}
               value={hedgeLev}
               onChange={(e) => setHedgeLev(clampLeverage(Number(e.target.value)))}
-              style={{ background: `linear-gradient(to right, var(--color-${hedgeSide}) ${((hedgeLev - MIN_LEVERAGE) / (MAX_LEVERAGE - MIN_LEVERAGE)) * 100}%, var(--color-line-strong) 0)` }}
+              style={
+                {
+                  "--tone": `var(--color-${hedgeSide})`,
+                  "--fill": `${((hedgeLev - MIN_LEVERAGE) / (MAX_LEVERAGE - MIN_LEVERAGE)) * 100}%`,
+                } as CSSProperties
+              }
             />
-            <p className="mt-2 text-[13px] text-faint">Lower leverage makes it less likely the hedge is liquidated before it pays.</p>
+            <p className="mt-4 text-[13px] text-faint">Lower leverage makes it less likely the hedge is liquidated before it pays.</p>
           </div>
         </div>
       </Panel>
 
       <div className="flex min-w-0 flex-col gap-6">
         <Panel title="Suggested hedge" right={<LiveBadge updatedAt={markets.updatedAt} error={markets.error} />}>
-          <div className="space-y-4 p-4">
+          <div className="space-y-5 p-5">
             {listings.status?.ready === false && <Notice tone="dim">{listings.status.reason}</Notice>}
             {CANDIDATES.length === 0 ? (
               <Notice tone="dim">No “SOL &gt; $K” markets are listed yet.</Notice>
@@ -138,7 +143,7 @@ export function ShieldView() {
                     </div>
                   </div>
                   <span
-                    className={`inline-flex h-9 items-center rounded-sm px-3 text-sm font-semibold text-bg ${
+                    className={`inline-flex h-9 items-center rounded-full px-4 text-sm font-semibold text-bg ${
                       hedgeSide === "short" ? "bg-short" : "bg-long"
                     }`}
                   >
@@ -185,7 +190,7 @@ export function ShieldView() {
                 {href ? (
                   <Link
                     href={href}
-                    className="btn flex h-12 w-full items-center justify-center gap-2 rounded-md bg-accent text-[15px] font-semibold text-bg hover:brightness-110"
+                    className="app-cta bg-accent text-bg"
                   >
                     Open the hedge in the ticket <Arrow />
                   </Link>
@@ -201,13 +206,13 @@ export function ShieldView() {
         </Panel>
 
         <Panel title="Listed “SOL > $K” strikes">
-          <ul className="divide-y divide-line">
+          <ul className="divide-y divide-white/[0.06]">
             {CANDIDATES.map((lm, i) => {
               const m = markets.data?.[i] ?? null;
               const s = m && now ? marketState(m, now) : null;
               const chosen = pick?.lm.pmMarket === lm.pmMarket;
               return (
-                <li key={lm.pmMarket} className={`relative flex min-h-12 items-center justify-between gap-3 px-4 py-2.5 text-sm ${chosen ? "bg-panel-2" : ""}`}>
+                <li key={lm.pmMarket} className={`relative flex min-h-12 items-center justify-between gap-3 px-5 py-3 text-sm ${chosen ? "bg-white/[0.05]" : ""}`}>
                   <span className={`truncate ${chosen ? "text-ink" : "text-dim"}`}>
                     {chosen && <span className="absolute inset-y-0 left-0 w-0.5 bg-accent" aria-hidden="true" />}
                     {lm.label}
@@ -242,7 +247,7 @@ function Field({
       <label htmlFor={id} className="label mb-2 block">
         {label}
       </label>
-      <div className="field flex h-11 items-center rounded-md border border-line-strong bg-bg">
+      <div className="app-field h-14">
         <input
           id={id}
           type="number"
@@ -251,9 +256,9 @@ function Field({
           step="any"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="num w-full bg-transparent px-3 text-base text-ink outline-none"
+          className="num w-full bg-transparent px-4 text-xl font-medium text-ink outline-none"
         />
-        <span className="pr-3 text-[13px] text-faint">{unit}</span>
+        <span className="app-pill mr-3 text-dim">{unit}</span>
       </div>
     </div>
   );

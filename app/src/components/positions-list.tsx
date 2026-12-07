@@ -84,14 +84,14 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
       ) : !positions.data?.length ? (
         <Empty>No open positions on this market. Open one from the ticket.</Empty>
       ) : (
-        <ul className="divide-y divide-line">
+        <ul className="divide-y divide-white/[0.06]">
           {positions.data.map((pos) => {
             const mk = market && now && perp && mm !== undefined ? markPosition(market, pos, now, mm, perp.twap) : null;
             const lev = pos.collateral > 0 ? (pos.collateral + pos.debt) / pos.collateral : 0;
             const id = pos.publicKey.toBase58();
             const up = mk ? mk.pnl >= 0 : true;
             return (
-              <li key={id} className="grid gap-4 px-4 py-4 sm:grid-cols-[1fr_auto] sm:items-center">
+              <li key={id} className="grid gap-4 px-5 py-5 sm:grid-cols-[1fr_auto] sm:items-center">
                 <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
                   <Cell label="Side">
                     <span className={pos.side === "long" ? "text-long" : "text-short"}>
@@ -125,7 +125,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                       type="button"
                       disabled={busy !== null || !wallet.provider}
                       onClick={() => act(pos, "close")}
-                      className="btn h-10 rounded-md border border-line-strong px-4 text-sm font-medium text-ink hover:border-dim hover:bg-panel-2 disabled:opacity-50"
+                      className="btn h-10 rounded-full bg-white/[0.07] px-5 text-sm font-semibold text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] hover:bg-ink hover:text-bg disabled:opacity-50"
                     >
                       {busy === id ? "Closing…" : "Close"}
                     </button>
@@ -134,7 +134,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
                       type="button"
                       disabled={busy !== null || !wallet.provider}
                       onClick={() => act(pos, "settle")}
-                      className="btn h-10 rounded-md border border-line-strong bg-panel-2 px-4 text-sm font-medium text-accent hover:border-accent hover:bg-accent hover:text-bg disabled:opacity-50"
+                      className="btn h-10 rounded-full bg-accent px-5 text-sm font-semibold text-bg hover:brightness-110 disabled:opacity-50"
                     >
                       {busy === id ? "Settling…" : "Settle"}
                     </button>
@@ -149,7 +149,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
         </ul>
       )}
       {msg && (
-        <div className="border-t border-line p-3">
+        <div className="border-t border-white/[0.07] p-4">
           <Notice tone={msg.ok ? "dim" : "short"}>
             {msg.text}
             {msg.sig && (

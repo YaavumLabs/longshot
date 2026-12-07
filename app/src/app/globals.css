@@ -845,3 +845,171 @@ input[type="range"].ls-range:focus-visible::-webkit-slider-thumb {
   }
 }
 } /* end @layer components (landing) */
+
+/* ================================================================ Trading app
+ * The landing page's surfaces and controls at working density. Scoped under .app
+ * (the app layout also carries .ls, so the --ls-* colours and .ls-display apply).
+ */
+@layer components {
+.app {
+  --radius-xs: 4px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 22px;
+  --radius-xl: 26px;
+  --nav: 84px;
+}
+/* Soft light and a grid behind the top of every app page. */
+.app-bg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 760px;
+  overflow: hidden;
+  pointer-events: none;
+}
+/* The one card surface: dark glass with a lit top edge. */
+.app-card {
+  border-radius: var(--radius-lg);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.012) 55%),
+    var(--color-panel);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.07),
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    0 30px 60px -44px rgba(0, 0, 0, 0.9);
+}
+a.app-card {
+  transition:
+    transform 0.4s var(--ease-ui),
+    box-shadow 0.4s var(--ease-ui);
+}
+@media (hover: hover) and (pointer: fine) {
+  a.app-card:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      inset 0 0 0 1px rgba(255, 255, 255, 0.18),
+      inset 0 1px 0 rgba(255, 255, 255, 0.14),
+      0 30px 60px -40px rgba(0, 0, 0, 0.95);
+  }
+}
+/* Floating glass bar for the header and the phone tab bar. */
+.app-nav {
+  border-radius: 28px;
+  background: color-mix(in srgb, var(--color-panel) 78%, transparent);
+  backdrop-filter: blur(20px) saturate(150%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 48px -28px rgba(0, 0, 0, 0.95);
+}
+.app-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+/* The main action of a card: a full-width pill in a solid colour. */
+.app-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  height: 52px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.2);
+  transition:
+    transform 0.25s var(--ease-ui),
+    filter 0.25s var(--ease-ui);
+}
+.app-cta:not(:disabled):hover {
+  transform: translateY(-2px);
+  filter: brightness(1.08);
+}
+.app-cta:not(:disabled):active {
+  transform: scale(0.98);
+  transition-duration: 0.08s;
+}
+.app-cta:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+/* Quick-pick pills (amounts, leverage steps). The chosen one is solid. */
+.app-chip {
+  height: 36px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-dim);
+  background: rgba(255, 255, 255, 0.05);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  transition:
+    background-color 0.2s var(--ease-ui),
+    color 0.2s var(--ease-ui),
+    transform 0.2s var(--ease-ui);
+}
+.app-chip:not(:disabled):hover {
+  color: var(--color-ink);
+  background: rgba(255, 255, 255, 0.1);
+}
+.app-chip:not(:disabled):active {
+  transform: scale(0.96);
+}
+.app-chip[aria-pressed="true"] {
+  color: var(--color-bg);
+  background: var(--color-ink);
+  box-shadow: none;
+}
+.app-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+/* A large amount field. */
+.app-field {
+  display: flex;
+  align-items: center;
+  height: 64px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.09);
+  transition:
+    box-shadow 0.2s var(--ease-ui),
+    background-color 0.2s var(--ease-ui);
+}
+.app-field:focus-within {
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow: inset 0 0 0 1.5px var(--color-accent);
+}
+/* Rows of a list come in one after another. */
+.app-rise {
+  animation: ls-rise 0.6s var(--ease-enter) both;
+  animation-delay: calc(var(--i, 0) * 55ms + 80ms);
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-rise {
+    animation: none;
+  }
+  .app-cta,
+  .app-chip,
+  a.app-card {
+    transition: none;
+  }
+  .app-cta:not(:disabled):hover,
+  a.app-card:hover {
+    transform: none;
+  }
+}
+} /* end @layer components (app) */

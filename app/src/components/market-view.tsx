@@ -145,7 +145,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
           <span className="text-dim">{question}</span>
         </nav>
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-          <h1 className="text-[28px] leading-tight font-semibold tracking-tight sm:text-[32px]">
+          <h1 className="ls-display text-[30px] leading-[1.08] sm:text-[40px]">
             {question}
             {expiry && <span className="text-dim"> at {fmtExpiry(expiry)}</span>}
           </h1>
@@ -161,8 +161,8 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
         </div>
       </div>
 
-      <div aria-label="Market statistics" className="enter-2 flex overflow-x-auto rounded-lg border border-line bg-panel px-4 py-3.5">
-        <div className="flex divide-x divide-line">
+      <div aria-label="Market statistics" className="app-card enter-2 flex overflow-x-auto px-5 py-4 [scrollbar-width:none]">
+        <div className="flex divide-x divide-white/[0.08]">
           <Stat label="YES" tone="long" value={<Tick value={state?.price}><Probability value={state?.price} /></Tick>} />
           <Stat label="NO" tone="short" value={<Probability value={state ? 1 - state.price : null} />} />
           {strike !== null && <Stat label="Fair value" tone="accent" value={<Probability value={fair} />} />}
@@ -185,7 +185,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
       {notFound && <Notice tone="short">No pm-AMM market at this address on devnet.</Notice>}
       {prefill.from === "shield" && <Notice>Pre-filled by Shield. Check the size and the liquidation level before you open it.</Notice>}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_384px]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_404px]">
         <div className="enter-3 lg:sticky lg:top-[calc(var(--nav)+24px)] lg:col-start-2 lg:row-start-1 lg:self-start">
           <TradeTicket
             pmMarket={pubkey}
@@ -220,7 +220,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
             }
             right={<LiveBadge updatedAt={showSol ? feed.updatedAt : markets.updatedAt} error={showSol ? feed.error : markets.error} />}
           >
-            <div className="p-4">
+            <div className="p-5">
               {showSol ? (
                 <SolChart candles={feed.data} strike={strike!} expiry={expiry} error={feed.error} />
               ) : (
@@ -228,7 +228,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
               )}
             </div>
             {strike !== null && (
-              <div className="border-t border-line px-4 py-3 text-[13px] leading-relaxed text-dim">
+              <div className="border-t border-white/[0.07] px-5 py-3.5 text-[13px] leading-relaxed text-dim">
                 Resolves YES if the Phoenix SOL mark, the close of the last 1-minute candle that opened before the end time, is above ${strike}.
               </div>
             )}
@@ -237,7 +237,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
           <PositionsList perp={perp} market={market} now={now} mm={band?.mm} listingReason={listingReason} nonce={nonce} />
 
           <Panel title="Market details">
-            <div className="grid gap-x-8 px-4 py-3 md:grid-cols-2">
+            <div className="grid gap-x-10 px-5 py-4 md:grid-cols-2">
               <div>
                 <h3 className="label mb-1">pm-AMM</h3>
                 <Row label="YES / NO price" value={state ? `${state.price.toFixed(4)} / ${(1 - state.price).toFixed(4)}` : "—"} />
@@ -276,11 +276,6 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
 }
 
 function Chip({ children, tone }: { children: React.ReactNode; tone: "long" | "accent" | "dim" }) {
-  const cls =
-    tone === "long"
-      ? "border-line-strong bg-panel-2 text-long"
-      : tone === "accent"
-        ? "border-line-strong bg-panel-2 text-accent"
-        : "border-line text-dim";
-  return <span className={`inline-flex h-7 items-center rounded-sm border px-2 font-medium ${cls}`}>{children}</span>;
+  const cls = tone === "long" ? "text-long" : tone === "accent" ? "text-accent" : "text-dim";
+  return <span className={`app-pill ${cls}`}>{children}</span>;
 }

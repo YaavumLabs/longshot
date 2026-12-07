@@ -3,24 +3,18 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { useNow } from "@/hooks/use-now";
 
-/** "Live · 12s ago" indicator for polled data. */
+/** "Updated 12s ago" for polled data. Text only. */
 export function LiveBadge({ updatedAt, error }: { updatedAt: number | null; error: string | null }) {
   const now = useNow();
   const age = updatedAt && now ? Math.max(0, now - Math.floor(updatedAt / 1000)) : null;
   if (error) {
     return (
-      <span className="flex items-center gap-1.5 text-[13px] text-short" title={error}>
-        <span className="h-1.5 w-1.5 rounded-full bg-short" aria-hidden="true" />
+      <span className="text-[13px] text-short" title={error}>
         RPC error, retrying
       </span>
     );
   }
-  return (
-    <span className="num flex items-center gap-1.5 text-[13px] text-faint">
-      <span className={`h-1.5 w-1.5 rounded-full ${updatedAt ? "live-dot bg-long" : "bg-faint"}`} aria-hidden="true" />
-      {age === null ? "Connecting" : `Live · ${age}s ago`}
-    </span>
-  );
+  return <span className="num text-[13px] text-faint">{age === null ? "Connecting" : `Updated ${age}s ago`}</span>;
 }
 
 export function Panel({
@@ -35,10 +29,10 @@ export function Panel({
   className?: string;
 }) {
   return (
-    <section className={`rounded-lg border border-line bg-panel ${className}`}>
+    <section className={`app-card ${className}`}>
       {(title || right) && (
-        <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-          {typeof title === "string" ? <h2 className="text-sm font-medium text-ink">{title}</h2> : title}
+        <div className="flex min-h-14 items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-3">
+          {typeof title === "string" ? <h2 className="text-[15px] font-semibold text-ink">{title}</h2> : title}
           {right}
         </div>
       )}
@@ -124,7 +118,7 @@ export function Help({ label, text }: { label: ReactNode; text: string }) {
 
 type Tone = "neutral" | "long" | "short" | "accent";
 const indicatorTone: Record<Tone, string> = {
-  neutral: "bg-panel-3 border-line-strong",
+  neutral: "bg-white/[0.12] border-transparent",
   long: "bg-long border-long",
   short: "bg-short border-short",
   accent: "bg-accent border-accent",
@@ -159,7 +153,7 @@ export function Segmented<T extends string | number>({
   const reduce = useReducedMotion();
   const h = size === "lg" ? "h-11 text-[15px]" : size === "sm" ? "h-8 text-[13px]" : "h-9 text-sm";
   return (
-    <div role="group" aria-label={label} className={`flex rounded-md border border-line bg-bg p-0.5 ${className}`}>
+    <div role="group" aria-label={label} className={`flex rounded-full bg-white/[0.06] p-1 ${className}`}>
       {options.map((o) => {
         const on = o.value === value;
         const tone = o.tone ?? "neutral";
@@ -170,7 +164,7 @@ export function Segmented<T extends string | number>({
             aria-pressed={on}
             disabled={o.disabled}
             onClick={() => onChange(o.value)}
-            className={`relative isolate flex flex-1 items-center justify-center gap-1.5 rounded-sm px-3 font-medium whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${h} ${
+            className={`relative isolate flex flex-1 items-center justify-center gap-1.5 rounded-full px-4 font-medium whitespace-nowrap transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-40 ${h} ${
               on ? activeText[tone] : "text-dim hover:text-ink"
             }`}
           >
@@ -178,7 +172,7 @@ export function Segmented<T extends string | number>({
               <motion.span
                 layoutId={`seg-${id}`}
                 aria-hidden="true"
-                className={`absolute inset-0 -z-10 rounded-sm border ${indicatorTone[tone]}`}
+                className={`absolute inset-0 -z-10 rounded-full border ${indicatorTone[tone]}`}
                 transition={reduce ? { duration: 0 } : { type: "tween", duration: 0.24, ease: [0.65, 0, 0.35, 1] }}
               />
             )}
@@ -202,13 +196,13 @@ export function OddsBar({ price, fair, className = "" }: { price: number | null 
   const hi = p !== null && f !== null ? Math.max(p, f) : null;
   const cheap = p !== null && f !== null && f > p;
   return (
-    <div className={`relative h-2 w-full rounded-xs bg-line ${className}`} aria-hidden="true">
+    <div className={`relative h-2.5 w-full overflow-hidden rounded-full bg-white/[0.08] ${className}`} aria-hidden="true">
       {[0.25, 0.5, 0.75].map((t) => (
         <span key={t} className="absolute inset-y-0 w-px bg-bg/80" style={{ left: `${t * 100}%` }} />
       ))}
       {p !== null && (
         <span
-          className="absolute inset-y-0 left-0 rounded-l-xs bg-long transition-[width] duration-700 ease-(--ease-ui)"
+          className="absolute inset-y-0 left-0 bg-long transition-[width] duration-700 ease-(--ease-ui)"
           style={{ width: `${p * 100}%` }}
         />
       )}
@@ -220,7 +214,7 @@ export function OddsBar({ price, fair, className = "" }: { price: number | null 
       )}
       {f !== null && (
         <span
-          className="absolute -inset-y-1 w-0.5 rounded-full bg-accent transition-[left] duration-700 ease-(--ease-ui)"
+          className="absolute inset-y-0 w-[3px] bg-accent transition-[left] duration-700 ease-(--ease-ui)"
           style={{ left: `calc(${f * 100}% - 1px)` }}
         />
       )}
@@ -239,7 +233,7 @@ export function GapChip({ price, fair }: { price: number | null | undefined; fai
       ? "border-line-strong bg-panel-2 text-long"
       : "border-line-strong bg-panel-2 text-short";
   return (
-    <span className={`num inline-flex h-6 items-center rounded-sm border px-1.5 text-[13px] ${cls}`}>
+    <span className={`num inline-flex h-7 items-center rounded-full border px-2.5 text-[13px] ${cls}`}>
       {gap > 0 ? "+" : gap < 0 ? "−" : ""}
       {Math.abs(gap).toFixed(1)} pp
     </span>
@@ -269,9 +263,9 @@ export function Tick({ value, children, className = "" }: { value: number | null
 export function Stat({ label, value, tone, sub }: { label: ReactNode; value: ReactNode; tone?: "long" | "short" | "accent"; sub?: ReactNode }) {
   const color = tone === "long" ? "text-long" : tone === "short" ? "text-short" : tone === "accent" ? "text-accent" : "text-ink";
   return (
-    <div className="min-w-max px-4 first:pl-0 last:pr-0">
+    <div className="min-w-max px-5 first:pl-0 last:pr-0">
       <div className="label">{label}</div>
-      <div className={`num mt-0.5 text-lg font-medium ${color}`}>{value}</div>
+      <div className={`num mt-1 text-[22px] leading-7 font-medium tracking-tight ${color}`}>{value}</div>
       {sub && <div className="num text-[13px] text-faint">{sub}</div>}
     </div>
   );

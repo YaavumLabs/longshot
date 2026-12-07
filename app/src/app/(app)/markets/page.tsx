@@ -8,11 +8,11 @@ export const metadata: Metadata = { title: "Markets" };
 
 export default function Markets() {
   return (
-    <div className="space-y-8">
-      <header className="enter flex flex-wrap items-end justify-between gap-x-10 gap-y-6 border-b border-line pb-8">
+    <div className="space-y-10">
+      <header className="enter flex flex-wrap items-end justify-between gap-x-10 gap-y-8 pb-2">
         <div className="max-w-2xl">
-          <h1 className="text-[32px] leading-[1.1] font-semibold tracking-tight sm:text-[40px]">SOL strike ladders</h1>
-          <p className="mt-3 text-base leading-relaxed text-dim">
+          <h1 className="ls-display text-[38px] sm:text-[54px]">SOL strike ladders</h1>
+          <p className="mt-4 text-[17px] leading-relaxed text-dim">
             Each row is a pm-AMM market that pays 1 mUSDC per YES token if SOL closes above the strike. Take it 2–5x long or short, with
             the liquidation level shown before you open.
           </p>

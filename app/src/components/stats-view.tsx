@@ -37,15 +37,15 @@ export function StatsView() {
           const b = data?.bot?.[m.key];
           const total = h !== undefined || b !== undefined ? (h ?? 0) + (b ?? 0) : undefined;
           return (
-            <section key={m.key} className="rounded-lg border border-line bg-panel p-5">
+            <section key={m.key} className="app-card p-6">
               <div className="flex items-baseline justify-between">
-                <h2 className="text-sm font-medium text-ink">{m.label}</h2>
+                <h2 className="text-[15px] font-semibold text-ink">{m.label}</h2>
                 {m.unit && <span className="text-[13px] text-faint">{m.unit}</span>}
               </div>
-              <div className="num mt-3 text-4xl font-medium tracking-tight text-ink">{total !== undefined ? fmtNum(total, m.dp) : "—"}</div>
-              <div className="mt-5 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line">
-                <Split label="Human" value={h} dp={m.dp} dot="bg-long" />
-                <Split label="Bot" value={b} dp={m.dp} dot="bg-accent" />
+              <div className="ls-display mt-4 text-[44px] text-ink tabular-nums">{total !== undefined ? fmtNum(total, m.dp) : "—"}</div>
+              <div className="mt-6 grid grid-cols-2 gap-2">
+                <Split label="Human" value={h} dp={m.dp} />
+                <Split label="Bot" value={b} dp={m.dp} />
               </div>
               <p className="mt-3 text-[13px] text-faint">{m.note}</p>
             </section>
@@ -61,14 +61,11 @@ export function StatsView() {
   );
 }
 
-function Split({ label, value, dp, dot }: { label: string; value: number | undefined; dp: number; dot: string }) {
+function Split({ label, value, dp }: { label: string; value: number | undefined; dp: number }) {
   return (
-    <div className="bg-panel-2 px-3 py-2.5">
-      <div className="flex items-center gap-1.5 text-[13px] text-faint">
-        <span className={`h-1.5 w-1.5 rounded-full ${dot}`} aria-hidden="true" />
-        {label}
-      </div>
-      <div className="num mt-0.5 text-sm text-ink">{value !== undefined ? fmtNum(value, dp) : "—"}</div>
+    <div className="rounded-[16px] bg-white/[0.05] px-4 py-3">
+      <div className="text-[13px] text-faint">{label}</div>
+      <div className="num mt-1 text-base text-ink">{value !== undefined ? fmtNum(value, dp) : "—"}</div>
     </div>
   );
 }

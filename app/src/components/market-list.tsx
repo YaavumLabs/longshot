@@ -1,6 +1,6 @@
 "use client";
 import Link from "next/link";
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 import { LISTED_MARKETS, type ListedMarketParsed } from "@/config/markets";
 import { useMarkets, useListings } from "@/hooks/use-markets";
 import { useNow } from "@/hooks/use-now";
@@ -15,7 +15,7 @@ const keys = LISTED_MARKETS.map((m) => m.pubkey);
 const FILTERS = ["All", "Under 1 day", "1–7 days", "Over 7 days"] as const;
 type Filter = (typeof FILTERS)[number];
 
-const COLS = "md:grid-cols-[minmax(150px,1.1fr)_minmax(180px,2fr)_76px_76px_92px_84px_172px]";
+const COLS = "md:grid-cols-[minmax(150px,1.1fr)_minmax(180px,2fr)_76px_76px_96px_84px_188px]";
 
 interface LadderRow {
   lm: ListedMarketParsed;
@@ -96,7 +96,7 @@ export function MarketList() {
 
   return (
     <section className="space-y-6">
-      <div className="enter-2 grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-4">
+      <div className="enter-2 grid grid-cols-2 gap-3 md:grid-cols-4">
         <Summary label="Open markets" value={loading ? "—" : String(live.length)} sub={`${ended.length} ended`} />
         <Summary
           label="Widest gap to fair"
@@ -135,20 +135,20 @@ export function MarketList() {
       ) : groups.length ? (
         groups.map((g) => <Ladder key={g.key} title={fmtExpiry(g.endTs, g.key)} rows={g.rows} />)
       ) : (
-        <p className="rounded-lg border border-line bg-panel p-8 text-center text-sm text-dim">
+        <p className="app-card p-10 text-center text-sm text-dim">
           {error ? "Expiry data unavailable." : "No open markets in this expiry range."}
         </p>
       )}
 
       {ended.length > 0 && (
-        <details className="group rounded-lg border border-line bg-panel">
-          <summary className="flex h-12 cursor-pointer items-center justify-between px-4 text-sm text-dim hover:text-ink">
+        <details className="app-card group">
+          <summary className="flex h-14 cursor-pointer items-center justify-between px-5 text-sm text-dim hover:text-ink">
             <span>Ended markets ({ended.length})</span>
             <span className="num text-[13px] text-faint transition-transform duration-150 group-open:rotate-180" aria-hidden="true">
               ▾
             </span>
           </summary>
-          <div className="space-y-4 border-t border-line p-4">
+          <div className="space-y-4 border-t border-white/[0.07] p-4">
             {endedGroups.map((g) => (
               <Ladder key={g.key} title={fmtExpiry(g.endTs, g.key)} rows={g.rows} />
             ))}
@@ -181,19 +181,19 @@ function Ladder({ title, rows }: { title: string; rows: LadderRow[] }) {
   const left = rows[0]?.secondsLeft;
   const done = rows[0]?.ended;
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-panel">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
+    <div className="app-card overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.07] px-5 py-4">
         <h2 className="flex items-baseline gap-3">
-          <span className="text-[15px] font-medium text-ink">{title}</span>
+          <span className="ls-display text-[19px] text-ink">{title}</span>
           <span className="label">
             {rows.length} {rows.length === 1 ? "strike" : "strikes"}
           </span>
         </h2>
-        <span className={`num text-[13px] ${done ? "text-faint" : left !== null && left !== undefined && left < 3600 ? "text-accent" : "text-dim"}`}>
+        <span className={`app-pill num ${done ? "text-faint" : left !== null && left !== undefined && left < 3600 ? "text-accent" : "text-dim"}`}>
           {done ? (rows[0]?.resolved ? "Resolved" : "Expired, awaiting resolution") : left != null ? `Closes in ${fmtTimeLeft(left)}` : ""}
         </span>
       </div>
-      <div className={`hidden items-center gap-4 border-b border-line px-4 py-2 text-[13px] text-faint md:grid ${COLS}`}>
+      <div className={`hidden items-center gap-4 border-b border-white/[0.07] px-5 py-2.5 text-[13px] text-faint md:grid ${COLS}`}>
         <span>Strike</span>
         <span>pm-AMM YES vs fair value</span>
         <span className="text-right">YES</span>
@@ -202,21 +202,24 @@ function Ladder({ title, rows }: { title: string; rows: LadderRow[] }) {
         <span className="text-right">Longshot</span>
         <span className="text-right">Trade</span>
       </div>
-      <ul className="divide-y divide-line">
-        {rows.map((r) => (
-          <LadderItem key={r.lm.pmMarket} r={r} />
+      <ul className="divide-y divide-white/[0.06]">
+        {rows.map((r, i) => (
+          <LadderItem key={r.lm.pmMarket} r={r} index={i} />
         ))}
       </ul>
     </div>
   );
 }
 
-function LadderItem({ r }: { r: LadderRow }) {
+function LadderItem({ r, index }: { r: LadderRow; index: number }) {
   const href = `/market/${r.lm.pmMarket}`;
   return (
-    <li className={`row-link relative grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 px-4 py-3.5 ${COLS}`}>
+    <li
+      className={`row-link app-rise relative grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-3 px-5 py-4 ${COLS}`}
+      style={{ "--i": index } as CSSProperties}
+    >
       <Link href={href} className="min-w-0 after:absolute after:inset-0 after:content-['']">
-        <span className="block text-[15px] font-medium text-ink tabular-nums">{strikeText(r.lm)}</span>
+        <span className="block text-base font-semibold tracking-tight text-ink tabular-nums">{strikeText(r.lm)}</span>
         <span className={`mt-0.5 block truncate text-[13px] md:hidden ${r.listed === "Listed" ? "text-accent" : "text-faint"}`}>
           {r.missing ? "Unavailable" : r.ended ? endedText(r) : r.listed === "Listed" ? "Listed on Longshot" : "Not listed on Longshot yet"}
         </span>
@@ -247,13 +250,13 @@ function LadderItem({ r }: { r: LadderRow }) {
           <>
             <Link
               href={`${href}?side=long`}
-              className="btn flex h-11 items-center justify-center rounded-sm border border-line-strong bg-panel-2 text-sm font-medium text-long hover:border-long hover:bg-long hover:text-bg md:h-9"
+              className="btn flex h-11 items-center justify-center rounded-full bg-white/[0.06] text-sm font-semibold text-long shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09)] hover:bg-long hover:text-bg hover:shadow-none md:h-10"
             >
               Long
             </Link>
             <Link
               href={`${href}?side=short`}
-              className="btn flex h-11 items-center justify-center rounded-sm border border-line-strong bg-panel-2 text-sm font-medium text-short hover:border-short hover:bg-short hover:text-bg md:h-9"
+              className="btn flex h-11 items-center justify-center rounded-full bg-white/[0.06] text-sm font-semibold text-short shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09)] hover:bg-short hover:text-bg hover:shadow-none md:h-10"
             >
               Short
             </Link>
@@ -287,16 +290,16 @@ function Summary({
   const body = (
     <>
       <div className="label">{label}</div>
-      <div className={`${text ? "text-base sm:text-lg" : "num text-xl"} mt-1.5 flex min-h-7 items-center font-medium ${tone === "long" ? "text-long" : tone === "accent" ? "text-accent" : "text-ink"}`}>{value}</div>
+      <div className={`${text ? "text-base sm:text-[19px]" : "num text-[26px] tracking-tight"} mt-2 flex min-h-8 items-center font-medium ${tone === "long" ? "text-long" : tone === "accent" ? "text-accent" : "text-ink"}`}>{value}</div>
       {sub && <div className="mt-1 truncate text-[13px] text-faint">{sub}</div>}
     </>
   );
   return href ? (
-    <Link href={href} className="row-link block bg-panel px-4 py-3.5">
+    <Link href={href} className="app-card block px-5 py-4">
       {body}
     </Link>
   ) : (
-    <div className="bg-panel px-4 py-3.5">{body}</div>
+    <div className="app-card px-5 py-4">{body}</div>
   );
 }
 
@@ -313,7 +316,7 @@ function Legend({ swatch, children }: { swatch: React.ReactNode; children: React
 
 function Skeleton() {
   return (
-    <div className="overflow-hidden rounded-lg border border-line bg-panel" aria-busy="true" aria-label="Loading markets">
+    <div className="app-card overflow-hidden" aria-busy="true" aria-label="Loading markets">
       <div className="h-12 border-b border-line" />
       {[0, 1, 2, 3].map((i) => (
         <div key={i} className="flex items-center gap-6 border-b border-line px-4 py-5 last:border-b-0">

@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
 import type { PublicKey } from "@solana/web3.js";
 import NumberFlow from "@number-flow/react";
 import { solscanTxUrl, type MarketAccount } from "@pm-amm/sdk";
@@ -137,15 +137,15 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
   const fill = ((leverage - MIN_LEVERAGE) / (MAX_LEVERAGE - MIN_LEVERAGE)) * 100;
 
   return (
-    <section aria-labelledby="ticket-h" className="rounded-lg border border-line bg-panel">
-      <div className="flex min-h-12 items-center justify-between gap-3 border-b border-line px-4 py-2.5">
-        <h2 id="ticket-h" className="text-sm font-medium">
+    <section aria-labelledby="ticket-h" className="app-card">
+      <div className="flex min-h-14 items-center justify-between gap-3 border-b border-white/[0.07] px-5 py-3">
+        <h2 id="ticket-h" className="text-[15px] font-semibold">
           Open a position
         </h2>
         <span className="text-[13px] text-faint">{band ? (band.maxLeverage ? `Up to ${band.maxLeverage}x now` : "Close-only") : `2–${MAX_LEVERAGE}x`}</span>
       </div>
 
-      <div className="space-y-5 p-4">
+      <div className="space-y-6 p-5">
         <Segmented
           label="Side"
           size="lg"
@@ -171,7 +171,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
               Available {balance !== null ? fmtUsdc(balance * 1_000_000) : "—"}
             </button>
           </div>
-          <div className="field flex h-12 items-center rounded-md border border-line-strong bg-bg">
+          <div className="app-field">
             <input
               id="collateral"
               inputMode="decimal"
@@ -180,21 +180,19 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
               step="any"
               value={collateralStr}
               onChange={(e) => setCollateralStr(e.target.value)}
-              className="num w-full bg-transparent px-3 text-lg text-ink outline-none"
+              className="num w-full bg-transparent px-4 text-[26px] font-medium tracking-tight text-ink outline-none"
               placeholder="0.00"
             />
-            <span className="pr-3 text-[13px] text-faint">mUSDC</span>
+            <span className="app-pill mr-3 text-dim">mUSDC</span>
           </div>
-          <div className="mt-2 grid grid-cols-4 gap-1.5">
+          <div className="mt-2.5 grid grid-cols-4 gap-2">
             {QUICK.map((v) => (
               <button
                 key={v}
                 type="button"
                 aria-pressed={collateralStr === v}
                 onClick={() => setCollateralStr(v)}
-                className={`btn num h-8 rounded-sm border text-[13px] ${
-                  collateralStr === v ? "border-line-strong bg-panel-3 text-ink" : "border-line text-dim hover:border-line-strong hover:text-ink"
-                }`}
+                className="app-chip num"
               >
                 {v}
               </button>
@@ -208,22 +206,22 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
             <label htmlFor="leverage" className="label">
               Leverage
             </label>
-            <span className={`num text-xl font-medium ${long ? "text-long" : "text-short"}`}>
+            <span className={`num text-[26px] leading-none font-medium tracking-tight ${long ? "text-long" : "text-short"}`}>
               <NumberFlow value={leverage} format={{ minimumFractionDigits: 1, maximumFractionDigits: 1 }} suffix="x" />
             </span>
           </div>
           <input
             id="leverage"
             type="range"
-            className="lev w-full"
+            className="ls-range mt-2"
             min={MIN_LEVERAGE}
             max={MAX_LEVERAGE}
             step={LEVERAGE_STEP}
             value={leverage}
             onChange={(e) => setLeverage(clampLeverage(Number(e.target.value)))}
-            style={{ background: `linear-gradient(to right, var(--color-${side}) ${fill}%, var(--color-line-strong) 0)` }}
+            style={{ "--tone": `var(--color-${side})`, "--fill": `${fill}%` } as CSSProperties}
           />
-          <div className="num mt-2 grid grid-cols-4 gap-1.5">
+          <div className="num mt-4 grid grid-cols-4 gap-2">
             {LEV_MARKS.map((l) => (
               <button
                 key={l}
@@ -231,9 +229,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
                 aria-pressed={l === leverage}
                 disabled={l > maxLev}
                 onClick={() => setLeverage(l)}
-                className={`btn h-8 rounded-sm border text-[13px] disabled:cursor-not-allowed disabled:opacity-35 ${
-                  leverage === l ? "border-line-strong bg-panel-3 text-ink" : "border-line text-dim hover:border-line-strong hover:text-ink"
-                }`}
+                className="app-chip"
               >
                 {l}x
               </button>
@@ -248,9 +244,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
             type="button"
             disabled={Boolean(blocker) || submitting}
             onClick={submit}
-            className={`btn flex h-12 w-full items-center justify-center gap-2 rounded-md text-[15px] font-semibold disabled:cursor-not-allowed disabled:opacity-45 ${
-              long ? "bg-long text-bg hover:bg-[#45dc9a]" : "bg-short text-bg hover:bg-[#ff7088]"
-            }`}
+            className={`app-cta text-bg ${long ? "bg-long" : "bg-short"}`}
           >
             {submitting ? (
               "Opening…"
@@ -280,13 +274,13 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
 
         {/* Payoff vs 1x */}
         {q && (
-          <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-line bg-line">
-            <div className="bg-panel-2 px-3 py-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <div className="rounded-[16px] bg-white/[0.06] px-4 py-3">
               <div className="label">{q.leverage}x if {token} wins</div>
               <div className="num mt-1 text-lg font-medium text-long">{fmtSignedUsdc(q.profitIfWin)}</div>
               <div className="num text-[13px] text-faint">Liquidated at YES {fmtPct(q.liqProb)}</div>
             </div>
-            <div className="bg-panel px-3 py-2.5">
+            <div className="rounded-[16px] bg-white/[0.03] px-4 py-3">
               <div className="label">1x, buying {token}</div>
               <div className="num mt-1 text-lg font-medium text-dim">{fmtSignedUsdc(q.oneX.profitIfWin)}</div>
               <div className="text-[13px] text-faint">Never liquidated</div>
@@ -295,7 +289,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
         )}
 
         {/* Quote */}
-        <div className="border-t border-line pt-3">
+        <div className="border-t border-white/[0.07] pt-3">
           {q ? (
             <>
               <Row label="Position size" value={`${fmtUsdc(q.notional)} mUSDC`} hint={`(${fmtUsdc(q.debt)} borrowed)`} />
@@ -354,16 +348,16 @@ function LiquidationTrack({ price, liq, fair, side }: { price: number | null; li
         </span>
       </div>
       <div className="relative h-7" aria-hidden="true">
-        <div className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-xs bg-line" />
+        <div className="absolute inset-x-0 top-1/2 h-2 -translate-y-1/2 rounded-full bg-white/[0.08]" />
         {liq !== null && (
           <div
-            className={`hatch absolute top-1/2 h-1.5 -translate-y-1/2 transition-all duration-300 text-short`}
+            className="hatch absolute top-1/2 h-2 -translate-y-1/2 text-short transition-all duration-300"
             style={long ? { left: 0, width: pos(liq) } : { left: pos(liq), right: 0 }}
           />
         )}
         {price !== null && liq !== null && (
           <div
-            className={`absolute top-1/2 h-1.5 -translate-y-1/2 transition-all duration-300 ${long ? "bg-long" : "bg-short"}`}
+            className={`absolute top-1/2 h-2 -translate-y-1/2 transition-all duration-300 ${long ? "bg-long" : "bg-short"}`}
             style={{ left: pos(Math.min(price, liq)), width: `${Math.abs(price - liq) * 100}%` }}
           />
         )}

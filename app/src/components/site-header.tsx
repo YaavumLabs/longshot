@@ -6,49 +6,49 @@ import { NavLinks } from "./nav-links";
 import { SolTicker } from "./sol-ticker";
 import { WalletChip } from "./wallet-chip";
 
-/** Opaque bar, 1px hairline from the first paint; no blur, no shrink. */
+/** Floating glass bar, the landing page's nav at working density. On phones the tabs sit in a bar at the bottom. */
 export function SiteHeader() {
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-bg">
-      <div className="mx-auto flex h-(--nav) max-w-[1280px] items-center gap-4 px-4 sm:gap-8 sm:px-6 lg:px-8">
-        <Link href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Longshot home">
-          <Logo />
-          <span className="text-[17px] font-semibold tracking-tight">Longshot</span>
-        </Link>
-        <nav aria-label="App" className="hidden h-full items-center gap-6 md:flex">
-          <Suspense fallback={<StaticNav />}>
-            <NavLinks />
-          </Suspense>
-        </nav>
-        <div className="ml-auto flex items-center gap-3">
-          <SolTicker />
-          <span className="hidden h-6 items-center rounded-sm border border-line-strong bg-panel-2 px-2 text-[13px] font-medium text-accent lg:inline-flex">
-            Devnet
-          </span>
-          <WalletChip />
+    <>
+      <header className="fixed inset-x-0 top-0 z-40 flex justify-center px-3 pt-3 sm:pt-4">
+        <div className="app-nav flex h-14 w-full max-w-[1280px] items-center gap-2 pl-4 pr-2">
+          <Link href="/" className="flex shrink-0 items-center gap-2.5 pr-2" aria-label="Longshot home">
+            <Image src="/brand/mark.png" alt="" width={26} height={26} priority />
+            <span className="text-[17px] font-semibold tracking-tight">Longshot</span>
+          </Link>
+          <nav aria-label="App" className="ml-3 hidden items-center md:flex">
+            <Suspense fallback={<StaticNav />}>
+              <NavLinks />
+            </Suspense>
+          </nav>
+          <div className="ml-auto flex items-center gap-2.5">
+            <SolTicker />
+            <span className="app-pill hidden text-accent lg:inline-flex">Devnet</span>
+            <WalletChip />
+          </div>
         </div>
-      </div>
-      <nav aria-label="App" className="flex h-11 items-center gap-6 overflow-x-auto border-t border-line px-4 [scrollbar-width:none] md:hidden">
-        <Suspense fallback={<StaticNav />}>
-          <NavLinks />
+      </header>
+      <nav aria-label="App" className="app-nav fixed inset-x-3 bottom-3 z-40 grid h-14 grid-cols-3 p-1.5 md:hidden">
+        <Suspense fallback={<StaticNav tab />}>
+          <NavLinks tab />
         </Suspense>
       </nav>
-    </header>
+    </>
   );
 }
 
-function StaticNav() {
+function StaticNav({ tab }: { tab?: boolean }) {
   return (
     <>
       {NAV_ITEMS.map((i) => (
-        <Link key={i.href} href={i.href} className="nav-word flex h-full items-center text-[15px] font-medium text-dim">
+        <Link
+          key={i.href}
+          href={i.href}
+          className={`flex items-center justify-center rounded-full text-sm font-medium text-dim ${tab ? "h-full" : "h-10 px-4"}`}
+        >
           {i.label}
         </Link>
       ))}
     </>
   );
-}
-
-function Logo() {
-  return <Image src="/brand/mark.png" alt="" width={24} height={24} priority />;
 }
