@@ -4,6 +4,7 @@
   "type": "commonjs",
   "description": "Longshot off-chain bots: TWAP crank + liquidator, fair-value vault, strike ladder factory.",
   "scripts": {
+    "check": "node scripts/check.cjs",
     "admin": "node src/admin.cjs",
     "keeper": "node src/keeper.cjs",
     "vault": "node src/vault.cjs",
