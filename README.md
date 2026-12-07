@@ -76,6 +76,7 @@ expiry**; it does not pay if SOL only touches K and recovers.
   `liq_max_slippage_bps` (plus the 2% fee) of the TWAP value. In a thin market or after a price
   gap the full sale can revert. `liquidate_partial` then sells part of the position under the
   same bound and repays debt with it; the keeper falls back to 1/2, 1/4 and 1/10 of the position.
+  A partial sells at most half and leaves at least 1 USDC of value, so no dust is left behind.
   If even a tenth cannot fill, the position waits for the price to recover or for settlement at
   expiry, which books any bad debt. A partial pays the liquidator a bonus only from proceeds
   above the debt. Closes that leave debt unpaid must meet the same bound.

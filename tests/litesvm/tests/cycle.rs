@@ -195,6 +195,7 @@ fn partial_liquidation_when_the_full_sale_cannot_fill() {
     let pos = env.position(&trader.pubkey(), 1);
     assert_err(env.liquidate_partial(&keeper, &trader.pubkey(), 1, 0), "InvalidPartialSize");
     assert_err(env.liquidate_partial(&keeper, &trader.pubkey(), 1, pos.tokens), "InvalidPartialSize");
+    assert_err(env.liquidate_partial(&keeper, &trader.pubkey(), 1, pos.tokens / 2 + 1), "InvalidPartialSize");
 
     // A quarter of it fills inside the bound.
     let sold = pos.tokens / 4;

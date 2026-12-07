@@ -417,7 +417,8 @@ pub struct LiquidatePartial<'info> {
 }
 
 /// Sells `tokens` of a liquidatable position, when selling all of it cannot
-/// fill within the slippage bound (a thin pool or a price gap). Same checks
+/// fill within the slippage bound (a thin pool or a price gap). At most half
+/// per call, and what stays must be worth at least `min_collateral`. Same checks
 /// and the same fill bound as `liquidate`, applied to the part sold. The
 /// proceeds repay debt; the rest of the position stays open with what is left.
 pub fn handle_liquidate_partial(mut ctx: Context<LiquidatePartial>, tokens: u64) -> Result<()> {
@@ -426,8 +427,11 @@ pub fn handle_liquidate_partial(mut ctx: Context<LiquidatePartial>, tokens: u64)
     let p = a.config.params;
     let m = a.pm.load(&a.perp_market, &a.config)?;
     let pos = (**a.position).clone();
-    require!(tokens > 0 && tokens < pos.tokens, LongshotError::InvalidPartialSize);
     let price = liquidatable_price(&p, &a.perp_market, &m, &pos, now)?;
+    require!(
+        math::partial_size_ok(pos.tokens, tokens, price, p.min_collateral),
+        LongshotError::InvalidPartialSize
+    );
 
     let min_out = math::liquidation_min_out(math::token_value(tokens, price), p.liq_max_slippage_bps);
     let before = a.pm.pool_vault.amount;

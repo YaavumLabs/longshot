@@ -170,8 +170,15 @@ pub struct PartialFill {
     pub collateral_released: u64,
 }
 
+/// A partial liquidation may sell at most half of the position (close factor)
+/// and must leave tokens worth at least `min_value` at `price`, so it never
+/// leaves dust that a later full liquidation could not sell.
+pub fn partial_size_ok(tokens: u64, sold: u64, price: u64, min_value: u64) -> bool {
+    sold > 0 && sold <= tokens / 2 && token_value(tokens - sold, price) >= min_value
+}
+
 /// Apply the sale of `sold` of a position's `tokens` that returned `proceeds`.
-/// The caller guarantees `0 < sold < tokens`.
+/// Only call after `partial_size_ok`.
 pub fn partial_liquidation(
     tokens: u64,
     debt: u64,
@@ -181,6 +188,7 @@ pub fn partial_liquidation(
     proceeds: u64,
     bonus_bps: u16,
 ) -> PartialFill {
+    debug_assert!(sold > 0 && sold < tokens);
     let share = |x: u64| (x as u128 * sold as u128 / tokens as u128) as u64;
     let repay = proceeds.min(debt);
     let rest = proceeds - repay;
@@ -327,5 +335,17 @@ mod tests {
         // Rounding never releases more than the position held.
         let f = partial_liquidation(3, 10, 7, 2, 1, 0, 1_000);
         assert_eq!((f.notional_released, f.collateral_released, f.debt_left), (2, 0, 10));
+    }
+
+    #[test]
+    fn partial_size_rules() {
+        // 1000 tokens at 0.5: half is the most one partial may sell.
+        assert!(partial_size_ok(1_000_000_000, 500_000_000, 500_000, 1_000_000));
+        assert!(!partial_size_ok(1_000_000_000, 500_000_001, 500_000, 1_000_000));
+        assert!(!partial_size_ok(1_000_000_000, 0, 500_000, 1_000_000));
+        // What is left must be worth at least the minimum (1 USDC here).
+        assert!(partial_size_ok(4_000_000, 2_000_000, 500_000, 1_000_000));
+        assert!(partial_size_ok(3_000_000, 1_000_000, 500_000, 1_000_000)); // leaves exactly 1 USDC
+        assert!(!partial_size_ok(3_000_000, 1_500_000, 500_000, 1_000_000)); // leaves 0.75 USDC
     }
 }

@@ -3878,7 +3878,7 @@
     {
       "code": 6026,
       "name": "InvalidPartialSize",
-      "msg": "A partial liquidation must sell some but not all of the position"
+      "msg": "A partial liquidation may sell at most half and must leave at least the minimum collateral in value"
     }
   ],
   "types": [
