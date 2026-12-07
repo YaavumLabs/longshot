@@ -1,0 +1,18 @@
+[toolchain]
+anchor_version = "1.2.2"
+package_manager = "pnpm"
+
+[features]
+resolution = true
+skip-lint = false
+
+# Run `anchor keys sync` after the first `anchor build` to replace the placeholder id.
+[programs.localnet]
+longshot = "J4c3MYA67LGbC5W4nYn4ppGENS2MoFqjRQt4PxRzAPWG"
+
+[programs.devnet]
+longshot = "J4c3MYA67LGbC5W4nYn4ppGENS2MoFqjRQt4PxRzAPWG"
+
+[provider]
+cluster = "devnet"
+wallet = "~/.config/solana/id.json"

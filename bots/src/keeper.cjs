@@ -1,0 +1,132 @@
+// Keeper: cranks update_twap, liquidates under-margined positions, settles
+// resolved markets and pays out positions. Every Longshot instruction it
+// sends is permissionless: the keeper holds no special key, anyone can run it.
+//
+//   node src/keeper.cjs [--once]
+require("./lib/env.cjs");
+const c = require("./lib/common.cjs");
+const { positionHealth } = require("./lib/longshot-math.cjs");
+
+const ONCE = process.argv.includes("--once");
+const LOOP_SECS = 15; // pm-AMM kit RPC guidance: poll >= 15 s
+
+async function send(label, builder, pre = []) {
+  try {
+    const sig = await c.withRetry(() => builder.preInstructions([c.heavyCu(), ...pre]).rpc(), label);
+    console.log(`  ${label}: ${c.solscanTx(sig)}`);
+    c.appendJsonl("keeper.jsonl", { action: label, signature: sig });
+    return sig;
+  } catch (e) {
+    console.error(`  ${label} failed: ${e.message.split("\n")[0]}`);
+    return null;
+  }
+}
+
+async function tick({ keypair, pm }, program) {
+  const ids = c.pdas(program.programId);
+  const now = c.nowSecs();
+  const config = await c.withRetry(() => program.account.config.fetch(ids.config));
+  const params = config.params;
+  const markets = await c.withRetry(() => program.account.perpMarket.all());
+  if (!markets.length) return console.log("no listed markets");
+  const positions = await c.withRetry(() => program.account.position.all());
+  const pmAccs = await c.withRetry(() =>
+    pm.program.account.market.fetchMultiple(markets.map((m) => m.account.pmMarket)),
+  );
+
+  for (let i = 0; i < markets.length; i++) {
+    const { publicKey: perpMarket, account: mk } = markets[i];
+    const pmAcc = pmAccs[i];
+    if (!pmAcc) continue;
+    const mine = positions.filter((p) => p.account.perpMarket.equals(perpMarket));
+    const live = mk.status === 0 && !pmAcc.resolved && now < mk.endTs.toNumber();
+    console.log(`${mk.pmMarket.toBase58().slice(0, 8)}… twap ${(mk.twap.toNumber() / 1e4).toFixed(2)}% positions ${mine.length}${live ? "" : " (not live)"}`);
+
+    if (live && now - mk.lastUpdateTs.toNumber() >= params.twapMinIntervalSecs) {
+      await send(
+        "update_twap",
+        program.methods.updateTwap().accountsPartial({ config: ids.config, perpMarket, pmMarket: mk.pmMarket }),
+      );
+    }
+
+    if (live) {
+      const { accounts: pmAccounts, pre } = c.pmTradeAccounts(program.programId, keypair.publicKey, mk.pmMarket, pmAcc);
+      for (const { publicKey: position, account: pos } of mine) {
+        const h = positionHealth(pos, mk, params, now);
+        if (!h.liquidatable) continue;
+        console.log(`  liquidating ${position.toBase58().slice(0, 8)}… value ${h.value} debt ${pos.debt} mm ${h.mm}bps`);
+        await send(
+          "liquidate",
+          program.methods.liquidate().accountsPartial({
+            liquidator: keypair.publicKey,
+            owner: pos.owner,
+            config: ids.config,
+            pool: ids.pool,
+            perpMarket,
+            position,
+            ownerUsdc: c.ata(c.USDC_MINT, pos.owner),
+            liquidatorUsdc: c.ata(c.USDC_MINT, keypair.publicKey),
+            pm: pmAccounts,
+          }),
+          pre,
+        );
+      }
+    }
+
+    if (mk.status === 0 && pmAcc.resolved) {
+      await send(
+        "settle_market",
+        program.methods.settleMarket().accountsPartial({
+          caller: keypair.publicKey,
+          config: ids.config,
+          pool: ids.pool,
+          perpMarket,
+          authority: ids.authority,
+          pmMarket: mk.pmMarket,
+          collateralMint: c.USDC_MINT,
+          yesMint: mk.yesMint,
+          noMint: mk.noMint,
+          pmVault: pmAcc.vault,
+          poolVault: c.ata(c.USDC_MINT, ids.authority),
+          custodyYes: c.ata(mk.yesMint, ids.authority),
+          custodyNo: c.ata(mk.noMint, ids.authority),
+          pmAmmProgram: c.PM_AMM_PROGRAM_ID,
+        }),
+      );
+    }
+
+    if (mk.status === 1) {
+      for (const { publicKey: position, account: pos } of mine) {
+        await send(
+          "settle_position",
+          program.methods.settlePosition().accountsPartial({
+            caller: keypair.publicKey,
+            owner: pos.owner,
+            config: ids.config,
+            pool: ids.pool,
+            perpMarket,
+            position,
+            ownerUsdc: c.ata(c.USDC_MINT, pos.owner),
+            authority: ids.authority,
+            collateralMint: c.USDC_MINT,
+            poolVault: c.ata(c.USDC_MINT, ids.authority),
+          }),
+        );
+      }
+    }
+  }
+}
+
+(async () => {
+  const ctx = c.setup();
+  const program = c.loadLongshot(ctx.provider);
+  console.log(`keeper ${ctx.keypair.publicKey.toBase58()} on ${c.RPC_URL}, program ${program.programId.toBase58()}`);
+  do {
+    try {
+      await tick(ctx, program);
+    } catch (e) {
+      console.error(`tick failed: ${e.message}`);
+    }
+    if (!ONCE) await c.sleep(LOOP_SECS * 1000);
+  } while (!ONCE);
+})();
