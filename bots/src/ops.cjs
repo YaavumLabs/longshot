@@ -6,11 +6,12 @@
 //   ladder.cjs resolve    every RESOLVE_MINS, resolves rungs past end time  (#6)
 //   ladder.cjs create     with --ladder: when none of our rungs is open for
 //    + admin.cjs list     at least LADDER_LEAD_MINS more, start a new ladder (#6)
-//   stats.cjs             every STATS_MINS, refreshes bots/data/stats.json
+//   stats.cjs             every STATS_MINS; with --publish also pushes
+//    + publish-stats.cjs  stats.json to the `stats` branch for the app      (#16)
 //
-//   node src/ops.cjs [--vault] [--ladder] [--dry-run]
+//   node src/ops.cjs [--vault] [--ladder] [--publish] [--dry-run]
 //
-// --dry-run passes --dry-run to ladder and vault; the
+// --dry-run passes --dry-run to ladder and vault and skips publishing; the
 // keeper has no dry mode and still runs. Stop with Ctrl+C: children stop too.
 require("./lib/env.cjs");
 const { spawn } = require("child_process");
@@ -120,7 +121,8 @@ async function ladderJob(wallet) {
 }
 
 async function statsJob() {
-  await runOnce("stats.cjs", [], "stats");
+  const code = await runOnce("stats.cjs", [], "stats");
+  if (code === 0 && has("--publish") && !DRY) await runOnce("publish-stats.cjs", [], "publish");
 }
 
 function stop() {
