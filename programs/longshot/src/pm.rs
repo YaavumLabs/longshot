@@ -140,11 +140,15 @@ pub struct PmTrade<'info> {
         associated_token::authority = authority,
     )]
     pub custody_no: Box<Account<'info, TokenAccount>>,
-    /// pm-AMM protocol DAO fee account (owner checked in `load`).
-    #[account(mut, token::mint = collateral_mint)]
+    /// pm-AMM protocol DAO fee account (owner checked in `load`). `dup`: it
+    /// may also be the caller's own USDC account; token accounts are never
+    /// serialized by this program, so aliasing is safe.
+    #[account(mut, dup, token::mint = collateral_mint)]
     pub dao_usdc: Box<Account<'info, TokenAccount>>,
-    /// Market creator fee account (owner checked in `load`).
-    #[account(mut, token::mint = collateral_mint)]
+    /// Market creator fee account (owner checked in `load`). `dup`: when the
+    /// creator trades, closes or liquidates on its own market this is also its
+    /// trader/owner/liquidator USDC account.
+    #[account(mut, dup, token::mint = collateral_mint)]
     pub creator_usdc: Box<Account<'info, TokenAccount>>,
     pub pm_amm_program: Program<'info, PmAmm>,
     pub token_program: Program<'info, Token>,

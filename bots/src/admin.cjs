@@ -41,6 +41,9 @@ async function main() {
         .initialize(STARTING_PARAMS)
         .accountsPartial({
           admin,
+          // Only the upgrade authority may initialize: run this from the deploy wallet.
+          program: program.programId,
+          programData: c.programDataAddress(program.programId),
           config: ids.config,
           pool: ids.pool,
           authority: ids.authority,

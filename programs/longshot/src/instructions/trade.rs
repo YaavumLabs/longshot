@@ -82,7 +82,10 @@ pub fn handle_open_position(
 
     let notional = mul_div(collateral, leverage_bps as u64, BPS)?;
     let debt = notional - collateral;
-    require!(a.pm.pool_vault.amount >= debt, LongshotError::InsufficientPoolLiquidity);
+    require!(
+        a.pool.free_liquidity(a.pm.pool_vault.amount) >= debt,
+        LongshotError::InsufficientPoolLiquidity
+    );
 
     // Open interest per side capped to the pm-AMM pool's depth V(P).
     let side_cap = mul_div(m.pool_value_now(now)?, p.oi_cap_bps as u64, BPS)?;
@@ -205,7 +208,9 @@ pub struct ClosePosition<'info> {
 }
 
 /// Sell the tokens at the pm-AMM price (the owner's own fill, so `min_usdc_out`
-/// is their slippage guard), repay the loan, send the rest to the owner.
+/// is their slippage guard), repay the loan, send the rest to the owner. If the
+/// fill does not cover the debt, the pool takes the loss, so the fill must then
+/// be as good as a liquidation's (within `liq_max_slippage_bps` of the TWAP).
 pub fn handle_close_position(mut ctx: Context<ClosePosition>, min_usdc_out: u64) -> Result<()> {
     let now = Clock::get()?.unix_timestamp;
     let a = &mut ctx.accounts;
@@ -218,6 +223,14 @@ pub fn handle_close_position(mut ctx: Context<ClosePosition>, min_usdc_out: u64)
     a.pm.swap(sell_direction(pos.side), pos.tokens, min_usdc_out, a.pool.authority_bump)?;
     a.pm.reload_balances()?;
     let proceeds = a.pm.pool_vault.amount.saturating_sub(before);
+    if proceeds < pos.debt {
+        let p = a.config.params;
+        let value = math::token_value(pos.tokens, math::side_price(pos.side, a.perp_market.twap));
+        require!(
+            proceeds >= math::liquidation_min_out(value, p.liq_max_slippage_bps),
+            LongshotError::ShortfallSlippage
+        );
+    }
 
     let split = math::split_proceeds(proceeds, pos.debt, 0);
     pay_from_pool(
@@ -254,9 +267,11 @@ pub fn handle_close_position(mut ctx: Context<ClosePosition>, min_usdc_out: u64)
 pub struct Liquidate<'info> {
     #[account(mut)]
     pub liquidator: Signer<'info>,
-    /// Position owner: receives the position account's rent.
+    /// CHECK: position owner, only receives the position account's rent. Not
+    /// `SystemAccount`: an owner could reassign its address to another program
+    /// and make the position impossible to liquidate.
     #[account(mut, address = position.owner)]
-    pub owner: SystemAccount<'info>,
+    pub owner: UncheckedAccount<'info>,
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]

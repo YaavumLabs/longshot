@@ -35,7 +35,14 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
   const [error, setError] = useState<string | null>(null);
 
   // localStorage only exists in the browser: create/load after mount (SSR-safe).
-  useEffect(() => setKeypair(loadOrCreateBurner(storageKey)), [storageKey]);
+  useEffect(() => {
+    try {
+      setKeypair(loadOrCreateBurner(storageKey));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+      setStatus("error");
+    }
+  }, [storageKey]);
 
   const client: PmAmmClient | null = useMemo(
     () => (keypair ? createBurnerClient(connection, keypair) : null),
@@ -58,6 +65,10 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
         setError(null);
         setStatus("ready");
       }
+    }).catch((e) => {
+      if (cancelled) return;
+      setError(e instanceof Error ? e.message : String(e));
+      setStatus("error");
     });
     return () => {
       cancelled = true;
@@ -66,7 +77,15 @@ export function useBurnerWallet(opts: { storageKey?: string; rpc?: string } = {}
 
   /** Re-read balances (call after a trade). */
   const refresh = useCallback(async () => {
-    if (keypair) setBalances(await getBalances(connection, keypair.publicKey));
+    if (!keypair) return;
+    try {
+      setBalances(await getBalances(connection, keypair.publicKey));
+      setError(null);
+      setStatus("ready");
+    } catch (e) {
+      setBalances(null);
+      setError(e instanceof Error ? e.message : String(e));
+    }
   }, [connection, keypair]);
 
   // Keypair.publicKey is a getter that returns a NEW PublicKey on every access:

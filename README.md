@@ -72,6 +72,14 @@ expiry**; it does not pay if SOL only touches K and recovers.
 - **Price manipulation is reduced, not solved.** The TWAP has a minimum sample interval and a
   per-sample clamp, liquidations use the TWAP only, and open interest is capped to pool depth.
   A well-funded attacker can still move a thin pm-AMM market.
+- **Liquidation needs a fill near the mark.** A liquidation sale must land within
+  `liq_max_slippage_bps` (plus the 2% fee) of the TWAP value. In a thin market or after a price
+  gap it can revert until the price recovers; at expiry, settlement closes the position and books
+  any bad debt. Closes that leave debt unpaid must meet the same bound. Partial liquidation is not
+  built yet.
+- **Admin.** Only the program's upgrade authority can initialize it; the admin then sets risk
+  parameters, lists markets and manages pool liquidity. Settlement payouts owed to positions are
+  reserved in the pool and cannot be lent out or withdrawn.
 - **The pool takes the resolution jump.** If a market resolves against a position, the tokens go
   to 0 and the pool loses the loan beyond the collateral. The taper and close-only window exist
   to limit this.
@@ -84,8 +92,8 @@ expiry**; it does not pay if SOL only touches K and recovers.
 
 - [`@pm-amm/sdk`](https://www.npmjs.com/package/@pm-amm/sdk) 0.2.0 and its IDL (`idls/pm_amm.json`), used for the CPI client.
 - pm-AMM hackathon kit from [predict-pm-amm.dev](https://predict-pm-amm.dev): `burner.ts`,
-  `useBurnerWallet.ts`, `pm-amm-helpers.ts` (copied into `app/src/lib/pm-amm-kit/`; a CommonJS
-  port is in `bots/src/lib/pm-amm-helpers.cjs`).
+  `useBurnerWallet.ts`, `pm-amm-helpers.ts` (copied into `app/src/lib/pm-amm-kit/`; we added
+  error handling to `useBurnerWallet.ts`; a CommonJS port is in `bots/src/lib/pm-amm-helpers.cjs`).
 - [Anchor](https://www.anchor-lang.com) 1.2, [`libm`](https://crates.io/crates/libm) (normal CDF on-chain).
 - Phoenix public REST (`perp-api.phoenix.trade`, read-only) for the SOL reference price.
 
@@ -103,12 +111,14 @@ cp bots/.env.example .env              # set RPC_URL and KEYPAIR_PATH
 # program
 anchor build && anchor keys sync && anchor build
 anchor deploy --provider.cluster devnet
+pnpm idl --target                      # copy the IDL into idls/ and the app
 cargo test -p longshot                 # math unit tests (no validator needed)
+pnpm idl                               # regenerate the IDL on the host, no Anchor CLI needed
 
 # bootstrap (builder wallet)
 node bots/src/fair.cjs                 # preview fair values from Phoenix
-node bots/src/ladder.cjs create --hours 6 --rungs 2 --step 1 --seed 50
-node bots/src/admin.cjs init
+node bots/src/ladder.cjs create --hours 6 --rungs 2 --step 1 --seed 300
+node bots/src/admin.cjs init           # from the upgrade-authority (deploy) wallet
 node bots/src/admin.cjs seed 500
 node bots/src/admin.cjs list           # lists every market in app/src/config/markets.json
 
@@ -118,7 +128,7 @@ node bots/src/vault.cjs                # fair-value trading on the pm-AMM
 node bots/src/ladder.cjs resolve       # after expiry
 node bots/src/stats.cjs                # traction numbers → app/public/stats.json
 
-cp target/idl/longshot.json app/src/lib/longshot/idl/
+cp app/.env.example app/.env.local     # set NEXT_PUBLIC_LONGSHOT_PROGRAM_ID
 pnpm dev
 ```
 
@@ -129,7 +139,9 @@ pnpm dev
 | Program compiles (host), math unit tests pass, incl. price check vs a live devnet market | Done |
 | pm-AMM `Market` byte layout read from live devnet accounts | Verified |
 | pm-AMM swap cost: 500k-680k CU per tx on devnet, so a CPI fits in 1.4M | Measured |
-| SBF build, devnet deploy, end-to-end open → liquidate → settle | To do |
+| IDL generated from the program; app wired to it (lint, types, build, all routes 200) | Done |
+| Independent pre-launch review of the program; high and medium findings fixed | Done |
+| SBF build, devnet deploy, end-to-end open → liquidate → settle | To do: see the [milestones](https://github.com/YaavumLabs/longshot/milestones) |
 
 ## Team
 

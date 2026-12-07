@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { MarketList } from "@/components/market-list";
-import { MAINTENANCE_MARGIN, MAX_LEVERAGE, MIN_LEVERAGE, PM_AMM_FEE_RATE } from "@/lib/longshot/math";
+import { MAX_LEVERAGE, MIN_LEVERAGE, PM_AMM_FEE_RATE } from "@/lib/longshot/math";
 
 export default function Home() {
   return (
@@ -18,7 +18,7 @@ export default function Home() {
         <div className="mt-5 flex flex-wrap gap-2 text-xs">
           <Fact k="Leverage" v={`${MIN_LEVERAGE}x – ${MAX_LEVERAGE}x`} />
           <Fact k="Backing" v="real YES / NO tokens" />
-          <Fact k="Maintenance" v={`${MAINTENANCE_MARGIN * 100}% (placeholder)`} />
+          <Fact k="Maintenance" v="rises near expiry" />
           <Link href="/shield" className="rounded-md border border-accent/40 px-3 py-1.5 text-accent hover:bg-accent-deep/40">
             Hedge a perp with Shield →
           </Link>

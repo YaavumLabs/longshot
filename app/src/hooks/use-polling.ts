@@ -58,6 +58,8 @@ export function usePolling<T>(
         setUpdatedAt(last);
       } catch (e) {
         if (cancelled) return;
+        setData(null);
+        setUpdatedAt(null);
         setError(e instanceof Error ? e.message : String(e));
       } finally {
         inFlight = false;
@@ -83,7 +85,7 @@ export function usePolling<T>(
   }, [intervalMs, key, enabled]);
 
   const refresh = useCallback(() => runRef.current(), []);
-  const fresh = settledKey === key;
+  const fresh = enabled && settledKey === key;
 
   return {
     data: fresh ? data : null,

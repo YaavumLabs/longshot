@@ -1,37 +1,35 @@
-# Next steps (deadline: Wed Dec 9, 2:30 AM IST = Tue Dec 8, 21:00 UTC)
+# Plan
 
-## Program (P1)
-- [ ] `anchor build` on Linux/macOS/WSL; fix any SBF-only issues (stack frames, CU).
-- [ ] `anchor keys sync`, deploy to devnet, commit the new program id.
-- [ ] Spike first: `open_position` CPI swap on a real devnet market. Measure CU of the whole tx
-      (pm-AMM swap alone is 500k-680k CU; budget is 1.4M).
-- [ ] Spike: `list_market` + `update_twap` on a live market; compare TWAP with the SDK price.
-- [ ] Integration test script: open 5x long → vault bot moves price → liquidate → resolve → settle.
-- [ ] Go/no-go at H12-14 (≈ Tue 3-5 AM IST): fresh burner opens 5x, TWAP moves PnL,
-      liquidation succeeds, settle reads a resolved market.
+Deadline: **Wed Dec 9, 02:30 IST = Tue Dec 8, 21:00 UTC.**
 
-## Bots (P2)
-- [ ] `pnpm install`, `.env` with a Helius/OrbitFlare devnet RPC.
-- [ ] `node bots/src/vault.cjs --dry-run --once` against the ladder, then live.
-- [ ] Keeper running continuously from H6; liquidation path tested with a deliberately thin position.
+The plan lives in GitHub milestones and issues, one issue per task, with steps and a "done when":
+https://github.com/YaavumLabs/longshot/milestones
 
-## App (P3)
-- [ ] Copy `target/idl/longshot.json` into `app/src/lib/longshot/idl/`; wire open/close.
-- [ ] Positions with live PnL from `program.account.position.all()` filtered by owner.
-- [ ] Stats page reads `/stats.json` (written by `bots/src/stats.cjs`).
-- [ ] Deploy to Vercel; test from a fresh browser (burner funds itself).
+| Milestone | Target (IST) |
+|---|---|
+| M1 · Program live on devnet | Mon Dec 7, 23:00 |
+| M2 · Markets and bots running | Tue Dec 8, 03:00 |
+| M3 · Go/no-go: full trade cycle | Tue Dec 8, 05:00 |
+| M4 · App live | Tue Dec 8, 10:00 |
+| M5 · Traction | Tue Dec 8, 23:00 |
+| M6 · Submission | Wed Dec 9, 02:30 (hard) |
 
-## Markets, data, story (P4)
-- [ ] First ladder live by H4: `node bots/src/ladder.cjs create --hours 6 --rungs 2`.
-- [ ] Resolve rungs on time: `node bots/src/ladder.cjs resolve`.
-- [ ] X posts with the one-tap link from H14; count human vs bot activity separately.
-- [ ] Demo video (2 min), README final pass, Solscan links for open / liquidation / settlement.
+## How to claim work
+
+1. Pick an open, unassigned issue from the earliest open milestone. P0 before P1.
+2. Assign yourself (`gh issue edit <n> --add-assignee @me`) and comment that you started.
+3. Branch `<n>-short-name` from `main`, open a PR with `Closes #<n>`.
+4. If you stop, unassign yourself and leave a note on where you got to.
+
+Blocked? Comment on the issue with what blocks it and link the blocking issue.
 
 ## Cut list (cut from the top)
+
 1. LP deposit/withdraw for outside depositors (team seeds the pool).
 2. More than one expiry per ladder.
 3. Shield page polish.
-4. Per-wallet (vs per-position) open-interest cap.
+4. Partial liquidation (#13).
+5. Per-wallet (vs per-position) open-interest cap.
 
 Never cut: open/close long and short, liquidation, settlement from the resolution account,
 one-tap burner trading, live pm-AMM trades from the vault, the stats page.

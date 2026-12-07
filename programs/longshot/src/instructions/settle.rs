@@ -20,7 +20,7 @@ pub struct SettleMarket<'info> {
     pub caller: Signer<'info>,
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
-    #[account(seeds = [POOL_SEED], bump = pool.bump)]
+    #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]
     pub pool: Box<Account<'info, Pool>>,
     #[account(
         mut,
@@ -102,6 +102,8 @@ pub fn handle_settle_market(mut ctx: Context<SettleMarket>) -> Result<()> {
         a.pool_vault.reload()?;
     }
     let payout = a.pool_vault.amount.saturating_sub(before);
+    // Owed to this market's winning positions until each one settles.
+    a.pool.reserved = a.pool.reserved.saturating_add(payout);
 
     let pm = &mut a.perp_market;
     pm.status = MARKET_SETTLED;
@@ -120,8 +122,10 @@ pub fn handle_settle_market(mut ctx: Context<SettleMarket>) -> Result<()> {
 #[derive(Accounts)]
 pub struct SettlePosition<'info> {
     pub caller: Signer<'info>,
+    /// CHECK: position owner, only receives the position account's rent (see
+    /// `Liquidate::owner`).
     #[account(mut, address = position.owner)]
-    pub owner: SystemAccount<'info>,
+    pub owner: UncheckedAccount<'info>,
     #[account(seeds = [CONFIG_SEED], bump = config.bump)]
     pub config: Box<Account<'info, Config>>,
     #[account(mut, seeds = [POOL_SEED], bump = pool.bump)]
@@ -173,6 +177,7 @@ pub fn handle_settle_position(mut ctx: Context<SettlePosition>) -> Result<()> {
         || (pos.side == SIDE_SHORT && a.perp_market.winning_side == PM_WINNER_NO);
     let proceeds = if won { pos.tokens } else { 0 };
     let split = math::split_proceeds(proceeds, pos.debt, 0);
+    a.pool.reserved = a.pool.reserved.saturating_sub(proceeds);
 
     pay_from_pool(
         &a.token_program,

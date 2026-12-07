@@ -1,16 +1,3 @@
-/**
- * Longshot program client (Anchor).
- *
- * The IDL is loaded from `./idl/longshot.json` IF that file exists. Until the
- * program is built, every call throws IDL_MISSING_MESSAGE and the UI shows the
- * ticket with the submit button disabled.
- *
- *   cp target/idl/longshot.json app/src/lib/longshot/idl/longshot.json
- *
- * Accounts are passed explicitly per instruction, matching the program's
- * `#[derive(Accounts)]` structs (programs/longshot/src/instructions/*.rs).
- * Swaps go through the nested `pm` composite (PmTrade in pm.rs).
- */
 import {
   AnchorProvider,
   BN,
@@ -21,12 +8,14 @@ import {
   ComputeBudgetProgram,
   Connection,
   PublicKey,
+  SystemProgram,
   type Transaction,
   type TransactionInstruction,
   type VersionedTransaction,
 } from "@solana/web3.js";
 import {
   TOKEN_PROGRAM_ID,
+  unpackAccount,
   createAssociatedTokenAccountIdempotentInstruction,
   getAssociatedTokenAddressSync,
 } from "@solana/spl-token";
@@ -39,48 +28,15 @@ import {
   type MarketAccount,
 } from "@pm-amm/sdk";
 import { PM_AMM_PROGRAM_ID, USDC_MINT, longshotProgramId } from "@/config/env";
-import type { Side } from "./math";
+import idl from "./idl/longshot.json";
+import type { RiskConfig, Side } from "./math";
 import { authorityPda, configPda, perpMarketPda, poolPda, positionPda } from "./pdas";
 
-export const IDL_MISSING_MESSAGE =
-  "Longshot IDL not generated yet: run anchor build and copy target/idl/longshot.json here";
 export const PROGRAM_ID_MISSING_MESSAGE =
   "NEXT_PUBLIC_LONGSHOT_PROGRAM_ID is not set (or invalid): add the deployed Longshot program id to app/.env.local";
 
 /** The pm-AMM swap inside the CPI is heavy; same budget the pm-AMM SDK uses for swaps. */
 const CU_LIMIT = 1_400_000;
-
-// ---- IDL / program ----------------------------------------------------------
-
-let idlPromise: Promise<Idl> | null = null;
-
-/**
- * Turbopack's `import.meta.glob` maps the files that exist at build time, so
- * a missing IDL is `{}` here instead of a build error. After copying the IDL
- * in, restart `next dev` / rebuild so it is picked up.
- */
-const IDL_FILES = import.meta.glob("./idl/longshot.json");
-
-function importIdlFile(): Promise<unknown> {
-  const load = IDL_FILES["./idl/longshot.json"];
-  return load ? load() : Promise.reject(new Error(IDL_MISSING_MESSAGE));
-}
-
-export function loadLongshotIdl(): Promise<Idl> {
-  if (!idlPromise) {
-    idlPromise = importIdlFile()
-      .then((mod) => {
-        const idl = ((mod as { default?: unknown }).default ?? mod) as Idl;
-        if (!idl || !Array.isArray(idl.instructions)) throw new Error("invalid IDL");
-        return idl;
-      })
-      .catch(() => {
-        idlPromise = null;
-        throw new Error(IDL_MISSING_MESSAGE);
-      });
-  }
-  return idlPromise;
-}
 
 export function requireProgramId(): PublicKey {
   const id = longshotProgramId();
@@ -90,10 +46,9 @@ export function requireProgramId(): PublicKey {
 
 export type LongshotStatus = { ready: true; programId: PublicKey } | { ready: false; reason: string };
 
-/** Is the client usable (IDL present + program id configured)? Never throws. */
+/** Is the client usable (program id configured)? Never throws. */
 export async function getLongshotStatus(): Promise<LongshotStatus> {
   try {
-    await loadLongshotIdl();
     return { ready: true, programId: requireProgramId() };
   } catch (e) {
     return { ready: false, reason: e instanceof Error ? e.message : String(e) };
@@ -119,7 +74,6 @@ export async function getLongshotProgram(
   connectionOrProvider: Connection | AnchorProvider,
 ): Promise<Program> {
   const programId = requireProgramId();
-  const idl = await loadLongshotIdl();
   const provider =
     connectionOrProvider instanceof AnchorProvider
       ? connectionOrProvider
@@ -173,23 +127,6 @@ const toNum = (v: unknown): number => {
 };
 const toStr = (v: unknown): string => (BN.isBN(v) ? (v as BN).toString() : String(v ?? ""));
 
-/** Accepts `0 | 1` (u8) or an Anchor enum `{ long: {} }` / `{ short: {} }`. */
-function decodeSide(v: unknown): Side {
-  if (typeof v === "number") return v === 1 ? "short" : "long";
-  if (v && typeof v === "object") return "short" in (v as object) ? "short" : "long";
-  return "long";
-}
-
-/** Spec says u8; tolerate an Anchor enum too (`{ settled: {} }` → 1). */
-const ENUM_INDEX: Record<string, number> = { active: 0, settled: 1, none: 0, yes: 1, no: 2, long: 0, short: 1 };
-function decodeEnumIndex(v: unknown): number {
-  if (v && typeof v === "object" && !BN.isBN(v)) {
-    const k = Object.keys(v as object)[0]?.toLowerCase() ?? "";
-    return ENUM_INDEX[k] ?? 0;
-  }
-  return toNum(v);
-}
-
 function decodePerpMarket(publicKey: PublicKey, a: Record<string, unknown>): PerpMarket {
   return {
     publicKey,
@@ -203,8 +140,8 @@ function decodePerpMarket(publicKey: PublicKey, a: Record<string, unknown>): Per
     lastUpdateTs: toNum(a.lastUpdateTs),
     longNotional: toNum(a.longNotional),
     shortNotional: toNum(a.shortNotional),
-    status: decodeEnumIndex(a.status),
-    winningSide: decodeEnumIndex(a.winningSide),
+    status: toNum(a.status),
+    winningSide: toNum(a.winningSide),
   };
 }
 
@@ -214,7 +151,7 @@ function decodePosition(publicKey: PublicKey, a: Record<string, unknown>): Posit
     owner: a.owner as PublicKey,
     perpMarket: a.perpMarket as PublicKey,
     positionId: toStr(a.positionId),
-    side: decodeSide(a.side),
+    side: a.side === 1 ? "short" : "long",
     collateral: toNum(a.collateral),
     debt: toNum(a.debt),
     tokens: toNum(a.tokens),
@@ -241,6 +178,27 @@ export async function fetchPerpMarket(connection: Connection, pmMarket: PublicKe
   const a = await accountClient(program, "perpMarket").fetchNullable(pda);
   return a ? decodePerpMarket(pda, a) : null;
 }
+
+/** Read a consistent market, config and lending-pool snapshot in one RPC. */
+export async function fetchMarketSnapshot(connection: Connection, pmMarket: PublicKey) {
+  const program = await getLongshotProgram(connection);
+  const id = program.programId;
+  const perp = perpMarketPda(id, pmMarket);
+  const vault = ata(USDC_MINT, authorityPda(id));
+  const [marketInfo, configInfo, poolInfo, vaultInfo] = await connection.getMultipleAccountsInfo([perp, configPda(id), poolPda(id), vault]);
+  if (!marketInfo) return null;
+  if (!configInfo || !poolInfo || !vaultInfo) throw new Error("Longshot lending pool or config is unavailable.");
+  const coder = program.coder.accounts;
+  const config = coder.decode<{ paused: boolean; params: RiskConfig }>("config", configInfo.data);
+  const pool = coder.decode<{ totalBorrowed: BN }>("pool", poolInfo.data);
+  return {
+    perp: decodePerpMarket(perp, coder.decode("perpMarket", marketInfo.data)),
+    config,
+    borrowed: toNum(pool.totalBorrowed),
+    liquidity: Number(unpackAccount(vault, vaultInfo).amount),
+  };
+}
+export type MarketSnapshot = NonNullable<Awaited<ReturnType<typeof fetchMarketSnapshot>>>;
 
 /** Many perp markets in one RPC call (null where not initialized). */
 export async function fetchPerpMarkets(
@@ -317,7 +275,7 @@ function feeAccountIxs(payer: PublicKey, creator: PublicKey): TransactionInstruc
 type AccountMap = Record<string, unknown>;
 
 interface MethodsBuilderLike {
-  accountsPartial(a: AccountMap): MethodsBuilderLike;
+  accountsStrict(a: AccountMap): MethodsBuilderLike;
   preInstructions(ixs: TransactionInstruction[]): MethodsBuilderLike;
   rpc(): Promise<string>;
 }
@@ -333,7 +291,7 @@ async function send(
   const m = methods[ixName];
   if (!m) throw new Error(`Longshot IDL has no "${ixName}" instruction`);
   return m(...args)
-    .accountsPartial(accounts)
+    .accountsStrict(accounts)
     .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: CU_LIMIT }), ...pre])
     .rpc();
 }
@@ -381,6 +339,7 @@ export async function openPosition(p: OpenPositionParams) {
     [bn(positionId), p.side === "long" ? { long: {} } : { short: {} }, bn(p.collateral), p.leverageBps, bn(p.minTokensOut)],
     {
       trader,
+      systemProgram: SystemProgram.programId,
       config: configPda(program.programId),
       pool: poolPda(program.programId),
       perpMarket,
@@ -399,22 +358,27 @@ export interface PositionTarget {
   position: PublicKey | Position;
 }
 
-async function positionCtx(program: Program, target: PublicKey | Position, connection: Connection) {
+async function positionCtx(program: Program, target: PublicKey | Position) {
   const pos =
     target instanceof PublicKey
       ? decodePosition(target, (await accountClient(program, "position").fetchNullable(target)) ?? throwNotFound(target))
       : target;
-  const pm = await accountClient(program, "perpMarket").fetchNullable(pos.perpMarket);
-  if (!pm) throw new Error(`perp market ${pos.perpMarket.toBase58()} not found`);
-  const pmMarket = pm.pmMarket as PublicKey;
-  const creator = await requireCreator(connection, pmMarket);
   const base = {
     config: configPda(program.programId),
     pool: poolPda(program.programId),
     perpMarket: pos.perpMarket,
     position: pos.publicKey,
   };
-  return { pos, pmMarket, creator, base };
+  return { pos, base };
+}
+
+async function swapContext(program: Program, p: PositionTarget) {
+  const { pos, base } = await positionCtx(program, p.position);
+  const pm = await accountClient(program, "perpMarket").fetchNullable(pos.perpMarket);
+  if (!pm) throw new Error(`perp market ${pos.perpMarket.toBase58()} not found`);
+  const pmMarket = pm.pmMarket as PublicKey;
+  const creator = await requireCreator(p.provider.connection, pmMarket);
+  return { pos, base, pmMarket, creator };
 }
 
 function throwNotFound(a: PublicKey): never {
@@ -423,7 +387,7 @@ function throwNotFound(a: PublicKey): never {
 
 export async function closePosition(p: PositionTarget & { minUsdcOut: Num }) {
   const { program, signer: owner } = await signerProgram(p.provider);
-  const { pmMarket, creator, base } = await positionCtx(program, p.position, p.provider.connection);
+  const { pmMarket, creator, base } = await swapContext(program, p);
   return send(
     program,
     "closePosition",
@@ -435,7 +399,7 @@ export async function closePosition(p: PositionTarget & { minUsdcOut: Num }) {
 
 export async function liquidate(p: PositionTarget) {
   const { program, signer: liquidator } = await signerProgram(p.provider);
-  const { pos, pmMarket, creator, base } = await positionCtx(program, p.position, p.provider.connection);
+  const { pos, pmMarket, creator, base } = await swapContext(program, p);
   return send(
     program,
     "liquidate",
@@ -455,7 +419,7 @@ export async function liquidate(p: PositionTarget) {
 /** Permissionless: anyone can pay out a position once its market is settled. */
 export async function settlePosition(p: PositionTarget) {
   const { program, signer: caller } = await signerProgram(p.provider);
-  const { pos, base } = await positionCtx(program, p.position, p.provider.connection);
+  const { pos, base } = await positionCtx(program, p.position);
   const authority = authorityPda(program.programId);
   return send(program, "settlePosition", [], {
     ...base,
@@ -480,24 +444,25 @@ export async function updateTwap(p: { provider: AnchorProvider; pmMarket: Public
 
 export async function settleMarket(p: { provider: AnchorProvider; pmMarket: PublicKey }) {
   const { program, signer: caller } = await signerProgram(p.provider);
-  const creator = await requireCreator(p.provider.connection, p.pmMarket);
-  const { pmAmmProgram, tokenProgram, ...trade } = pmTradeAccounts(program.programId, p.pmMarket, creator);
+  const authority = authorityPda(program.programId);
+  const yesMint = deriveYesMint(PM_AMM_PROGRAM_ID, p.pmMarket);
+  const noMint = deriveNoMint(PM_AMM_PROGRAM_ID, p.pmMarket);
   return send(program, "settleMarket", [], {
     caller,
     config: configPda(program.programId),
     pool: poolPda(program.programId),
     perpMarket: perpMarketPda(program.programId, p.pmMarket),
-    authority: trade.authority,
+    authority,
     pmMarket: p.pmMarket,
     collateralMint: USDC_MINT,
-    yesMint: trade.yesMint,
-    noMint: trade.noMint,
-    pmVault: trade.pmVault,
-    poolVault: trade.poolVault,
-    custodyYes: trade.custodyYes,
-    custodyNo: trade.custodyNo,
-    pmAmmProgram,
-    tokenProgram,
+    yesMint,
+    noMint,
+    pmVault: deriveMarketVault(PM_AMM_PROGRAM_ID, p.pmMarket),
+    poolVault: ata(USDC_MINT, authority),
+    custodyYes: ata(yesMint, authority),
+    custodyNo: ata(noMint, authority),
+    pmAmmProgram: PM_AMM_PROGRAM_ID,
+    tokenProgram: TOKEN_PROGRAM_ID,
   });
 }
 

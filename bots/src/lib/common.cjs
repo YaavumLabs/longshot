@@ -62,11 +62,14 @@ function setup(envVar = "KEYPAIR_PATH") {
   return { connection, keypair, provider, pm };
 }
 
-/** Longshot program from the IDL that `anchor build` writes. */
+/**
+ * Longshot program from its IDL: LONGSHOT_IDL if set, else the committed
+ * idls/longshot.json (regenerate with `pnpm idl`).
+ */
 function loadLongshot(provider) {
-  const idlPath = path.resolve(path.join(ROOT, "bots"), process.env.LONGSHOT_IDL || "../target/idl/longshot.json");
+  const idlPath = path.resolve(path.join(ROOT, "bots"), process.env.LONGSHOT_IDL || "../idls/longshot.json");
   if (!fs.existsSync(idlPath)) {
-    throw new Error(`Longshot IDL not found at ${idlPath}. Run \`anchor build\` first.`);
+    throw new Error(`Longshot IDL not found at ${idlPath}. Run \`pnpm idl\` from the repo root.`);
   }
   const idl = JSON.parse(fs.readFileSync(idlPath, "utf8"));
   if (process.env.LONGSHOT_PROGRAM_ID) idl.address = process.env.LONGSHOT_PROGRAM_ID;
@@ -95,6 +98,18 @@ const ata = (mint, owner) => getAssociatedTokenAddressSync(mint, owner, true);
  * Also returns idempotent ATA-create instructions for the fee accounts, which
  * must exist before the CPI (the program does not create them).
  */
+/** Idempotent create of `owner`'s mUSDC ATA, paid by `payer`. */
+function createAtaIx(payer, owner) {
+  return createAssociatedTokenAccountIdempotentInstruction(payer, ata(USDC_MINT, owner), owner, USDC_MINT);
+}
+
+const BPF_LOADER_UPGRADEABLE = new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111");
+
+/** ProgramData account of an upgradeable program (holds its upgrade authority). */
+function programDataAddress(programId) {
+  return PublicKey.findProgramAddressSync([programId.toBuffer()], BPF_LOADER_UPGRADEABLE)[0];
+}
+
 function pmTradeAccounts(programId, payer, pmMarketPk, market) {
   const { authority } = pdas(programId);
   const daoUsdc = ata(USDC_MINT, PM_PROTOCOL_DAO);
@@ -170,6 +185,8 @@ module.exports = {
   loadLongshot,
   pdas,
   ata,
+  createAtaIx,
+  programDataAddress,
   pmTradeAccounts,
   heavyCu,
   appendJsonl,

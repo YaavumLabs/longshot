@@ -1,36 +1,35 @@
 "use client";
 import { useEffect, useState } from "react";
-import type { PublicKey } from "@solana/web3.js";
 import { solscanAccountUrl, solscanTxUrl, type MarketAccount } from "@pm-amm/sdk";
 import { POSITIONS_POLL_MS } from "@/config/env";
 import { usePolling } from "@/hooks/use-polling";
-import { closePosition, fetchPositions, settlePosition, type LongshotStatus, type Position } from "@/lib/longshot/client";
+import { closePosition, fetchPositions, settlePosition, type PerpMarket, type Position } from "@/lib/longshot/client";
 import { markPosition, minUsdcOutForClose } from "@/lib/longshot/math";
-import { perpMarketPda } from "@/lib/longshot/pdas";
 import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtSignedUsdc, fmtUsdc } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { Notice, Panel } from "./ui";
 import { useWallet } from "./wallet-provider";
 
 interface Props {
-  pmMarket: PublicKey;
+  perp?: PerpMarket;
+  mm?: number;
+  listingReason: string | null;
   market: MarketAccount | null;
   now: number | null;
-  status: LongshotStatus | null;
   /** Bump to refetch (e.g. after opening a position). */
   nonce: number;
 }
 
-export function PositionsList({ pmMarket, market, now, status, nonce }: Props) {
+export function PositionsList({ perp, mm, listingReason, market, now, nonce }: Props) {
   const wallet = useWallet();
   const owner = wallet.publicKey;
-  const ready = Boolean(status?.ready && owner);
-  const key = `${owner?.toBase58() ?? "-"}:${pmMarket.toBase58()}`;
+  const ready = Boolean(perp && owner);
+  const key = `${owner?.toBase58() ?? "-"}:${perp?.publicKey.toBase58() ?? "-"}`;
 
   const positions = usePolling(
     async () => {
-      if (!status?.ready || !owner) return [] as Position[];
-      return fetchPositions(wallet.connection, owner, perpMarketPda(status.programId, pmMarket));
+      if (!perp || !owner) return [] as Position[];
+      return fetchPositions(wallet.connection, owner, perp.publicKey);
     },
     POSITIONS_POLL_MS,
     key,
@@ -46,7 +45,7 @@ export function PositionsList({ pmMarket, market, now, status, nonce }: Props) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string; sig?: string } | null>(null);
 
   async function act(pos: Position, kind: "close" | "settle") {
-    if (!wallet.provider || !market || !now) return;
+    if (!wallet.provider || (kind === "close" && (!market || !now))) return;
     setBusy(pos.publicKey.toBase58());
     setMsg(null);
     try {
@@ -55,7 +54,7 @@ export function PositionsList({ pmMarket, market, now, status, nonce }: Props) {
           ? await closePosition({
               provider: wallet.provider,
               position: pos,
-              minUsdcOut: minUsdcOutForClose(market, pos, now),
+              minUsdcOut: minUsdcOutForClose(market!, pos, now!),
             })
           : await settlePosition({ provider: wallet.provider, position: pos });
       setMsg({ ok: true, text: kind === "close" ? "Position closed" : "Position settled", sig });
@@ -69,20 +68,12 @@ export function PositionsList({ pmMarket, market, now, status, nonce }: Props) {
   }
 
   const state = market && now ? marketState(market, now) : null;
-  const tradable = state ? !state.resolved && !state.expired : false;
+  const tradable = state && perp?.status === 0 ? !state.resolved && !state.expired : false;
 
   return (
     <Panel title="Your positions" right={ready ? <span className="num text-[11px] text-faint">refreshes every 30 s</span> : null}>
-      {!status ? (
-        <p className="px-4 py-6 text-sm text-faint">Checking the Longshot program…</p>
-      ) : !status.ready ? (
-        <div className="p-4">
-          <Notice tone="dim">
-            Positions appear here once the Longshot program is live.
-            <br />
-            <span className="text-faint">{status.reason}</span>
-          </Notice>
-        </div>
+      {listingReason || !owner ? (
+        <p className="px-4 py-6 text-sm text-faint">{listingReason ?? wallet.error ?? "Connecting burner wallet…"}</p>
       ) : positions.loading ? (
         <p className="px-4 py-6 text-sm text-faint">Loading positions…</p>
       ) : positions.error ? (
@@ -94,7 +85,7 @@ export function PositionsList({ pmMarket, market, now, status, nonce }: Props) {
       ) : (
         <ul className="divide-y divide-line">
           {positions.data.map((pos) => {
-            const mk = market && now ? markPosition(market, pos, now) : null;
+            const mk = market && now && perp && mm !== undefined ? markPosition(market, pos, now, mm, perp.twap) : null;
             const lev = pos.collateral > 0 ? (pos.collateral + pos.debt) / pos.collateral : 0;
             const id = pos.publicKey.toBase58();
             const up = mk ? mk.pnl >= 0 : true;
@@ -113,11 +104,12 @@ export function PositionsList({ pmMarket, market, now, status, nonce }: Props) {
                   <Cell label="Liq. at YES">
                     <span className={mk?.liquidatable ? "text-short" : ""}>{mk ? fmtPct(mk.liqProb) : "—"}</span>
                   </Cell>
-                  <Cell label="PnL (if closed now)">
+                  <Cell label={mk?.closeOut != null ? "PnL (if closed now)" : "Marked PnL"}>
                     <span className={up ? "text-long" : "text-short"}>
                       {mk ? `${fmtSignedUsdc(mk.pnl)} (${fmtSignedPct(mk.pnlPct)})` : "—"}
                     </span>
                   </Cell>
+                  <Cell label="Health (TWAP)">{mk ? (state?.expired || state?.resolved ? "Ended" : mk.liquidatable ? "Below maintenance" : "Meets maintenance") : "—"}</Cell>
                   <Cell label="Tokens">{fmtUsdc(pos.tokens)}</Cell>
                   <Cell label="Debt">{fmtUsdc(pos.debt)}</Cell>
                   <Cell label="Account">
@@ -136,7 +128,7 @@ export function PositionsList({ pmMarket, market, now, status, nonce }: Props) {
                     >
                       {busy === id ? "Closing…" : "Close"}
                     </button>
-                  ) : (
+                  ) : perp?.status === 1 ? (
                     <button
                       type="button"
                       disabled={busy !== null || !wallet.provider}
@@ -145,7 +137,7 @@ export function PositionsList({ pmMarket, market, now, status, nonce }: Props) {
                     >
                       {busy === id ? "Settling…" : "Settle"}
                     </button>
-                  )}
+                  ) : <span className="text-xs text-faint">{state ? "Awaiting settlement" : "Market data unavailable"}</span>}
                 </div>
                 {mk?.liquidatable && (
                   <p className="text-[11px] text-short sm:col-span-2">Below maintenance: a keeper can liquidate this position.</p>

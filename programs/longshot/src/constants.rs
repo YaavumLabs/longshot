@@ -36,3 +36,7 @@ pub const MARKET_SETTLED: u8 = 1;
 // ---- Position.side ----
 pub const SIDE_LONG: u8 = 0;
 pub const SIDE_SHORT: u8 = 1;
+
+/// One TWAP update counts for at most this many minimum intervals, so the first
+/// sample after a keeper outage cannot carry a whole window's weight.
+pub const TWAP_MAX_DT_INTERVALS: u64 = 4;

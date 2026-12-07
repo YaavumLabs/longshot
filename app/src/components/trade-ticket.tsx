@@ -4,7 +4,7 @@ import type { PublicKey } from "@solana/web3.js";
 import { solscanTxUrl, type MarketAccount } from "@pm-amm/sdk";
 import { useWallet } from "./wallet-provider";
 import { Notice, Row } from "./ui";
-import type { LongshotStatus } from "@/lib/longshot/client";
+import type { MarketSnapshot } from "@/lib/longshot/client";
 import { openPosition } from "@/lib/longshot/client";
 import {
   LEVERAGE_STEP,
@@ -14,6 +14,8 @@ import {
   PM_AMM_FEE_RATE,
   clampLeverage,
   quoteTicket,
+  riskBand,
+  sidePrice,
   type Side,
   type TicketQuote,
 } from "@/lib/longshot/math";
@@ -31,7 +33,9 @@ interface Props {
   pmMarket: PublicKey;
   market: MarketAccount | null;
   now: number | null;
-  status: LongshotStatus | null;
+  snapshot: MarketSnapshot | null;
+  band: ReturnType<typeof riskBand> | null;
+  unavailable: string | null;
   prefill?: TicketPrefill;
   /** Liquidation level of the current quote (for the chart). Pass a stable setter. */
   onLiquidationLevel?: (liqProb: number | null, side: Side) => void;
@@ -40,7 +44,7 @@ interface Props {
 
 const QUICK = ["10", "25", "50", "100"];
 
-export function TradeTicket({ pmMarket, market, now, status, prefill, onLiquidationLevel, onOpened }: Props) {
+export function TradeTicket({ pmMarket, market, now, snapshot, band, unavailable, prefill, onLiquidationLevel, onOpened }: Props) {
   const wallet = useWallet();
   const [side, setSide] = useState<Side>(prefill?.side ?? "long");
   const [collateralStr, setCollateralStr] = useState(prefill?.collateral ?? "25");
@@ -52,14 +56,15 @@ export function TradeTicket({ pmMarket, market, now, status, prefill, onLiquidat
   const state = market && now ? marketState(market, now) : null;
   const closed = state ? state.resolved || state.expired : false;
 
+  const mm = band?.mm ?? MAINTENANCE_MARGIN;
   const quote = useMemo((): { q: TicketQuote | null; err: string | null } => {
     if (!market || !now || collateralRaw <= 0) return { q: null, err: null };
     try {
-      return { q: quoteTicket({ market, side, collateral: collateralRaw, leverage, now }), err: null };
+      return { q: quoteTicket({ market, side, collateral: collateralRaw, leverage, now, mm }), err: null };
     } catch (e) {
       return { q: null, err: errorMessage(e) };
     }
-  }, [market, now, side, collateralRaw, leverage]);
+  }, [market, now, side, collateralRaw, leverage, mm]);
   const q = quote.q;
 
   const liqProb = q && q.liqProb > 0 && q.liqProb < 1 ? Math.round(q.liqProb * 10_000) / 10_000 : null;
@@ -69,15 +74,32 @@ export function TradeTicket({ pmMarket, market, now, status, prefill, onLiquidat
 
   const balance = wallet.balances?.usdc ?? null;
   const blocker: string | null = (() => {
-    if (status === null) return "Checking the Longshot program…";
-    if (!status.ready) return status.reason;
+    if (unavailable) return unavailable;
+    if (!snapshot || !band || !now) return "Loading market risk settings…";
+    if (snapshot.config.paused) return "Longshot is paused.";
+    if (snapshot.perp.status === 1 || closed) return "This market is closed.";
+    if (!band.maxLeverage) return "This market is close-only.";
+    if (leverage > band.maxLeverage) return `Maximum leverage is ${band.maxLeverage}x near expiry.`;
+    if (now - snapshot.perp.lastUpdateTs > snapshot.config.params.maxStalenessSecs) return "Waiting for a fresh Longshot TWAP.";
+    if (wallet.status === "error") return wallet.error ?? "Wallet unavailable.";
     if (wallet.status !== "ready" || !wallet.provider) return "Wallet is getting ready…";
     if (!market) return "Loading market…";
-    if (closed) return "Market is closed: no new positions.";
+    if (balance === null) return wallet.error ?? "Loading wallet balance…";
+    if (!wallet.balances?.sol) return "Your burner needs devnet SOL for transaction fees.";
     if (collateralRaw <= 0) return "Enter collateral.";
-    if (balance !== null && collateralRaw > balance * 1_000_000) return "Not enough mUSDC in your wallet.";
+    if (collateralRaw > balance * 1_000_000) return "Not enough mUSDC in your wallet.";
     if (quote.err) return quote.err;
-    if (q?.instantlyLiquidatable) return "Liquidation level is past the current price: lower the leverage.";
+    if (!q || !state) return "Waiting for a trade quote.";
+    const params = snapshot.config.params;
+    if (collateralRaw < Number(params.minCollateral.toString())) return "Collateral is below the market minimum.";
+    if (q.debt > snapshot.liquidity) return "The lending pool has insufficient mUSDC.";
+    const z = (state.y - state.x) / state.lEff;
+    const depth = Math.floor(state.lEff * Math.exp(-z * z / 2) / Math.sqrt(2 * Math.PI));
+    const sideCap = Math.floor(depth * params.oiCapBps / 10_000);
+    const oi = side === "long" ? snapshot.perp.longNotional : snapshot.perp.shortNotional;
+    if (oi + q.notional > sideCap) return "This trade exceeds the market’s open interest limit.";
+    if (q.notional > Math.floor(sideCap * params.positionCapBps / 10_000)) return "Reduce collateral to meet the position size limit.";
+    if (!q.tokens || q.liqSidePrice > sidePrice(snapshot.perp.twap, side)) return "The position would open below maintenance at the TWAP. Lower the leverage.";
     return null;
   })();
 
@@ -298,7 +320,7 @@ export function TradeTicket({ pmMarket, market, now, status, prefill, onLiquidat
         )}
 
         <p className="text-[11px] leading-snug text-faint">
-          Maintenance margin {MAINTENANCE_MARGIN * 100}% (placeholder). Slippage tolerance 1% on the pm-AMM swap.
+          {band ? "Maintenance margin" : "Estimated maintenance margin"} {fmtPct(mm)}. Slippage tolerance 1% on the pm-AMM swap.
         </p>
       </div>
     </section>

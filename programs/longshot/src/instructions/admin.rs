@@ -11,10 +11,16 @@ use crate::state::{Config, ConfigParams, PerpMarket, Pool};
 
 // ---------------------------------------------------------------- initialize
 
+/// Only the program's upgrade authority can create the singleton config, so
+/// nobody can initialize a fresh deployment first and take the admin role.
 #[derive(Accounts)]
 pub struct Initialize<'info> {
     #[account(mut)]
     pub admin: Signer<'info>,
+    #[account(constraint = program.programdata_address()? == Some(program_data.key()) @ LongshotError::Unauthorized)]
+    pub program: Program<'info, crate::program::Longshot>,
+    #[account(constraint = program_data.upgrade_authority_address == Some(admin.key()) @ LongshotError::Unauthorized)]
+    pub program_data: Account<'info, ProgramData>,
     #[account(init, payer = admin, space = 8 + Config::INIT_SPACE, seeds = [CONFIG_SEED], bump)]
     pub config: Box<Account<'info, Config>>,
     #[account(init, payer = admin, space = 8 + Pool::INIT_SPACE, seeds = [POOL_SEED], bump)]
@@ -49,6 +55,7 @@ pub fn handle_initialize(ctx: Context<Initialize>, params: ConfigParams) -> Resu
     pool.total_borrowed = 0;
     pool.bad_debt = 0;
     pool.total_liquidation_bonus = 0;
+    pool.reserved = 0;
     pool.bump = ctx.bumps.pool;
     pool.authority_bump = ctx.bumps.authority;
     Ok(())
@@ -118,10 +125,14 @@ pub fn handle_deposit_pool(ctx: Context<PoolFunds>, amount: u64) -> Result<()> {
     Ok(())
 }
 
-/// Only free liquidity (what is in the vault) can leave; loans stay out.
+/// Only free liquidity can leave: loans are out of the vault and settlement
+/// payouts owed to positions are reserved.
 pub fn handle_withdraw_pool(ctx: Context<PoolFunds>, amount: u64) -> Result<()> {
     let a = &ctx.accounts;
-    require!(a.pool_vault.amount >= amount, LongshotError::InsufficientPoolLiquidity);
+    require!(
+        a.pool.free_liquidity(a.pool_vault.amount) >= amount,
+        LongshotError::InsufficientPoolLiquidity
+    );
     pay_from_pool(
         &a.token_program,
         &a.collateral_mint,

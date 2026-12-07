@@ -11,10 +11,11 @@
  *   equity   = tokens × s − debt
  *   s_liq    = debt / (tokens × (1 − mm))   → long p_liq = s_liq, short p_liq = 1 − s_liq
  */
+import type { BN } from "@anchor-lang/core";
 import type { MarketAccount, SwapDirection } from "@pm-amm/sdk";
 import { marketState, minOutput, quoteSwap } from "@/lib/pm-amm-kit/pm-amm-helpers";
 
-/** Maintenance margin rate. PLACEHOLDER until the program fixes the value. */
+/** Base margin estimate for previews before market configuration is available. */
 export const MAINTENANCE_MARGIN = 0.05;
 /** pm-AMM swap fee on the USDC leg, charged on entry AND on exit. */
 export const PM_AMM_FEE_RATE = 0.02;
@@ -192,6 +193,24 @@ export interface PositionLike {
   entryPrice: number;
 }
 
+export interface RiskConfig {
+  taperTimeLeftBps: number[];
+  taperMaintenanceBps: number[];
+  taperMaxLeverageBps: number[];
+  maxStalenessSecs: number;
+  minCollateral: BN;
+  oiCapBps: number;
+  positionCapBps: number;
+}
+
+export function riskBand(config: RiskConfig, market: { startTs: number; endTs: number }, now: number) {
+  const left = Math.max(0, market.endTs - now);
+  const leftBps = Math.floor(10_000 * left / Math.max(1, market.endTs - market.startTs));
+  const band = config.taperTimeLeftBps.findIndex(threshold => leftBps > threshold);
+  const index = band < 0 ? config.taperTimeLeftBps.length : band;
+  return { mm: config.taperMaintenanceBps[index] / 10_000, maxLeverage: config.taperMaxLeverageBps[index] / 10_000 };
+}
+
 export interface PositionMark {
   yesPrice: number;
   sideSpot: number;
@@ -219,11 +238,13 @@ export function markPosition(
   pos: PositionLike,
   now: number,
   mm = MAINTENANCE_MARGIN,
+  twap?: number,
 ): PositionMark {
   const state = marketState(market, now);
   const yesPrice = state.price;
   const sideSpot = sidePrice(yesPrice, pos.side);
-  const markValue = Math.floor(pos.tokens * sideSpot);
+  const riskPrice = state.resolved ? sideSpot : sidePrice(twap ?? yesPrice, pos.side);
+  const markValue = Math.floor(pos.tokens * riskPrice);
   let closeOut: number | null = null;
   if (!state.resolved && !state.expired && pos.tokens > 0) {
     try {
@@ -234,7 +255,7 @@ export function markPosition(
   }
   const equityMark = markValue - pos.debt;
   const equityClose = closeOut === null ? null : closeOut - pos.debt;
-  const pnl = (equityClose ?? equityMark) - pos.collateral;
+  const pnl = Math.max(0, equityClose ?? equityMark) - pos.collateral;
   const liqSidePrice = liquidationSidePrice(pos.debt, pos.tokens, mm);
   const won = state.winner === null ? null : (state.winner === "yes") === (pos.side === "long");
   return {
@@ -248,7 +269,7 @@ export function markPosition(
     pnlPct: pos.collateral > 0 ? pnl / pos.collateral : 0,
     liqSidePrice,
     liqProb: sidePriceToProb(liqSidePrice, pos.side),
-    liquidatable: equityMark < mm * markValue,
+    liquidatable: !state.resolved && !state.expired && equityMark < mm * markValue,
     won,
   };
 }

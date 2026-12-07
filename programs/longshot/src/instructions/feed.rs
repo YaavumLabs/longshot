@@ -39,10 +39,11 @@ pub fn handle_update_twap(ctx: Context<UpdateTwap>) -> Result<()> {
     require!(dt >= p.twap_min_interval_secs as i64, LongshotError::TwapTooSoon);
 
     let spot = m.spot_price()?;
+    let max_dt = (p.twap_min_interval_secs as u64).saturating_mul(TWAP_MAX_DT_INTERVALS);
     pm.twap = math::twap_next(
         pm.twap,
         spot,
-        dt as u64,
+        (dt as u64).min(max_dt),
         p.twap_window_secs as u64,
         p.twap_max_step as u64,
     );

@@ -35,7 +35,8 @@ async function tick({ keypair, pm }, program) {
   );
 
   for (let i = 0; i < markets.length; i++) {
-    const { publicKey: perpMarket, account: mk } = markets[i];
+    const { publicKey: perpMarket } = markets[i];
+    let mk = markets[i].account;
     const pmAcc = pmAccs[i];
     if (!pmAcc) continue;
     const mine = positions.filter((p) => p.account.perpMarket.equals(perpMarket));
@@ -43,10 +44,12 @@ async function tick({ keypair, pm }, program) {
     console.log(`${mk.pmMarket.toBase58().slice(0, 8)}… twap ${(mk.twap.toNumber() / 1e4).toFixed(2)}% positions ${mine.length}${live ? "" : " (not live)"}`);
 
     if (live && now - mk.lastUpdateTs.toNumber() >= params.twapMinIntervalSecs) {
-      await send(
+      const sig = await send(
         "update_twap",
         program.methods.updateTwap().accountsPartial({ config: ids.config, perpMarket, pmMarket: mk.pmMarket }),
       );
+      // Check health against the TWAP just written, not the snapshot from before it.
+      if (sig) mk = await c.withRetry(() => program.account.perpMarket.fetch(perpMarket));
     }
 
     if (live) {
@@ -68,7 +71,8 @@ async function tick({ keypair, pm }, program) {
             liquidatorUsdc: c.ata(c.USDC_MINT, keypair.publicKey),
             pm: pmAccounts,
           }),
-          pre,
+          // The owner may have closed its USDC account; recreate it so the payout lands.
+          [...pre, c.createAtaIx(keypair.publicKey, pos.owner)],
         );
       }
     }
@@ -111,6 +115,7 @@ async function tick({ keypair, pm }, program) {
             collateralMint: c.USDC_MINT,
             poolVault: c.ata(c.USDC_MINT, ids.authority),
           }),
+          [c.createAtaIx(keypair.publicKey, pos.owner)],
         );
       }
     }

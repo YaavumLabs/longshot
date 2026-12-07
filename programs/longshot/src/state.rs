@@ -119,8 +119,18 @@ pub struct Pool {
     /// Losses the pool absorbed when a position could not repay its debt.
     pub bad_debt: u64,
     pub total_liquidation_bonus: u64,
+    /// Winning-token redemptions sitting in the vault for positions that have
+    /// not settled yet. Not lendable, not withdrawable.
+    pub reserved: u64,
     pub bump: u8,
     pub authority_bump: u8,
+}
+
+impl Pool {
+    /// Vault balance that can be lent or withdrawn.
+    pub fn free_liquidity(&self, vault_amount: u64) -> u64 {
+        vault_amount.saturating_sub(self.reserved)
+    }
 }
 
 /// One per listed pm-AMM market.

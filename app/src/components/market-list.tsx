@@ -3,7 +3,7 @@ import Link from "next/link";
 import { useMemo } from "react";
 import { decodeName } from "@pm-amm/sdk";
 import { LISTED_MARKETS } from "@/config/markets";
-import { useMarkets } from "@/hooks/use-markets";
+import { useMarkets, useListings } from "@/hooks/use-markets";
 import { useNow } from "@/hooks/use-now";
 import { fmtPct, fmtTimeLeft } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
@@ -12,6 +12,7 @@ import { LiveBadge } from "./ui";
 export function MarketList() {
   const pubkeys = useMemo(() => LISTED_MARKETS.map((m) => m.pubkey), []);
   const { data, error, loading, updatedAt } = useMarkets(pubkeys);
+  const listings = useListings(pubkeys);
   const now = useNow();
 
   return (
@@ -21,6 +22,9 @@ export function MarketList() {
         <LiveBadge updatedAt={updatedAt} error={error} />
       </div>
 
+      {(error || listings.error || listings.status?.ready === false) && (
+        <p className="px-4 py-2 text-xs text-dim">{error ?? listings.error ?? (listings.status?.ready === false && listings.status.reason)}</p>
+      )}
       {LISTED_MARKETS.length === 0 && (
         <p className="px-4 py-8 text-sm text-dim">No markets listed yet. The ladder bot writes them to src/config/markets.json.</p>
       )}
@@ -37,6 +41,7 @@ export function MarketList() {
         {LISTED_MARKETS.map((lm, i) => {
           const m = data?.[i] ?? null;
           const s = m && now ? marketState(m, now) : null;
+          const perp = listings.data?.[i];
           const closed = s ? s.resolved || s.expired : false;
           const onchainName = m ? decodeName(m.name) : null;
           return (
@@ -48,6 +53,7 @@ export function MarketList() {
                 <div className="min-w-0">
                   <div className="truncate text-sm font-medium text-ink">{lm.label}</div>
                   <div className="num truncate text-[11px] text-faint">
+                    {perp === null && "Unlisted on Longshot · "}
                     {onchainName && onchainName !== lm.label ? onchainName : lm.pmMarket}
                   </div>
                 </div>
@@ -84,7 +90,7 @@ export function MarketList() {
                       closed ? "border-line text-faint" : "border-accent/40 text-accent"
                     }`}
                   >
-                    {closed ? "View" : "Trade →"}
+                    {closed || !s || perp?.status !== 0 ? "View" : "Trade →"}
                   </span>
                 </div>
               </Link>

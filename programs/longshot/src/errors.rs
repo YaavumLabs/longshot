@@ -50,4 +50,8 @@ pub enum LongshotError {
     InvalidFeeAccount,
     #[msg("Math overflow")]
     MathOverflow,
+    #[msg("Only the program's upgrade authority can initialize")]
+    Unauthorized,
+    #[msg("A close that leaves debt unpaid must fill near the mark")]
+    ShortfallSlippage,
 }
