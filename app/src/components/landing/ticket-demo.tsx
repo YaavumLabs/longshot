@@ -171,7 +171,6 @@ export function TicketDemo() {
                   <line x1="0" x2={PLOT_W} y1="0" y2="0" stroke={tone} strokeWidth="1.5" strokeDasharray="7 5" />
                 </motion.g>
               </g>
-              <circle cx={PLOT_W} cy={yOf(DEMO.yes)} r="5" fill="var(--color-long)" className="ls-pulse" />
               <circle cx={PLOT_W} cy={yOf(DEMO.yes)} r="4.5" fill="var(--color-long)" stroke="var(--color-panel)" strokeWidth="2" />
             </svg>
 
