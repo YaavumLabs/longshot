@@ -280,6 +280,7 @@ type AccountMap = Record<string, unknown>;
 interface MethodsBuilderLike {
   accountsStrict(a: AccountMap): MethodsBuilderLike;
   preInstructions(ixs: TransactionInstruction[]): MethodsBuilderLike;
+  instruction(): Promise<TransactionInstruction>;
   rpc(): Promise<string>;
 }
 
@@ -297,6 +298,20 @@ async function send(
     .accountsStrict(accounts)
     .preInstructions([ComputeBudgetProgram.setComputeUnitLimit({ units: CU_LIMIT }), ...pre])
     .rpc();
+}
+
+/** The permissionless TWAP crank as an instruction, to put in front of a trade. */
+async function updateTwapIx(program: Program, pmMarket: PublicKey): Promise<TransactionInstruction> {
+  const methods = program.methods as unknown as Record<string, ((...a: unknown[]) => MethodsBuilderLike) | undefined>;
+  const m = methods.updateTwap;
+  if (!m) throw new Error('Longshot IDL has no "updateTwap" instruction');
+  return m()
+    .accountsStrict({
+      config: configPda(program.programId),
+      perpMarket: perpMarketPda(program.programId, pmMarket),
+      pmMarket,
+    })
+    .instruction();
 }
 
 async function signerProgram(provider: AnchorProvider) {
@@ -328,6 +343,12 @@ export interface OpenPositionParams {
   minTokensOut: Num;
   /** Random u48 if omitted. */
   positionId?: number | bigint;
+  /**
+   * Run update_twap first, in the same transaction. The program rejects an open when the mark is
+   * older than max_staleness_secs, and rejects update_twap sooner than twap_min_interval_secs after
+   * the last sample, so set this only when the mark is old enough to need it.
+   */
+  refreshTwap?: boolean;
 }
 
 export async function openPosition(p: OpenPositionParams) {
@@ -336,6 +357,7 @@ export async function openPosition(p: OpenPositionParams) {
   const perpMarket = perpMarketPda(program.programId, p.pmMarket);
   const position = positionPda(program.programId, perpMarket, trader, positionId);
   const creator = await requireCreator(p.provider.connection, p.pmMarket, p.market?.authority);
+  const crank = p.refreshTwap ? [await updateTwapIx(program, p.pmMarket)] : [];
   const signature = await send(
     program,
     "openPosition",
@@ -350,7 +372,7 @@ export async function openPosition(p: OpenPositionParams) {
       traderUsdc: ata(USDC_MINT, trader),
       pm: pmTradeAccounts(program.programId, p.pmMarket, creator),
     },
-    feeAccountIxs(trader, creator),
+    [...crank, ...feeAccountIxs(trader, creator)],
   );
   return { signature, position, perpMarket, positionId: positionId.toString() };
 }

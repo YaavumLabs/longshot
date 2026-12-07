@@ -4,7 +4,7 @@ import NumberFlow from "@number-flow/react";
 import { solscanAccountUrl } from "@pm-amm/sdk";
 import { POSITIONS_POLL_MS } from "@/config/env";
 import { usePolling } from "@/hooks/use-polling";
-import { fmtNum, shortAddr } from "@/lib/format";
+import { fmtNum, fmtTimeLeft, shortAddr } from "@/lib/format";
 import { useWallet } from "./wallet-provider";
 
 export function WalletChip() {
@@ -66,7 +66,7 @@ export function WalletChip() {
         className="btn flex h-10 cursor-pointer items-center gap-2.5 rounded-full bg-white/[0.06] px-4 text-sm shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09)] hover:bg-white/[0.1] group-open:bg-white/[0.1]"
       >
         <span className="num text-ink">{shortAddr(address)}</span>
-        {w.fund?.funded === false && <span className="text-[13px] text-accent">{w.fund.status === 429 ? "Faucet busy" : "Not funded"}</span>}
+        {w.fund?.funded === false && <span className="text-[13px] text-accent">{w.fund.status === 429 ? "Faucet at its limit" : "Not funded"}</span>}
         <span className="hidden h-4 w-px bg-line-strong sm:block" aria-hidden="true" />
         <span className="num hidden text-dim sm:inline">
           {w.balances ? fmtNum(w.balances.usdc) : "—"} <span className="text-faint">mUSDC</span>
@@ -108,7 +108,7 @@ export function WalletChip() {
               ? "Funded. Test mUSDC and SOL received."
               : w.fund?.funded === false &&
                 (w.fund.status === 429
-                  ? `Faucet busy. Try again ${w.fund.retryAfterSecs ? `in ${Math.ceil(w.fund.retryAfterSecs / 60)} min` : "later"}.`
+                  ? `The pm-AMM test faucet has hit its limit. Try again ${w.fund.retryAfterSecs ? `in ${fmtTimeLeft(w.fund.retryAfterSecs)}` : "later"}.`
                   : `Funding failed. ${w.fund.reason}`)}
           </p>
           {w.error && <p className="text-[13px] text-short">{w.error}</p>}

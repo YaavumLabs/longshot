@@ -20,7 +20,7 @@ import {
   type Side,
   type TicketQuote,
 } from "@/lib/longshot/math";
-import { errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtUsdc, toRawUsdc } from "@/lib/format";
+import { errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtTimeLeft, fmtUsdc, toRawUsdc } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 
 export interface TicketPrefill {
@@ -84,12 +84,18 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
     if (snapshot.perp.status === 1 || closed) return "This market is closed.";
     if (!band.maxLeverage) return "This market is close-only.";
     if (leverage > band.maxLeverage) return `Maximum leverage is ${band.maxLeverage}x near expiry.`;
-    if (now - snapshot.perp.lastUpdateTs > snapshot.config.params.maxStalenessSecs) return "Waiting for a fresh Longshot TWAP.";
     if (wallet.status === "error") return wallet.error ?? "Wallet unavailable.";
     if (wallet.status !== "ready" || !wallet.provider) return "Wallet is getting ready…";
     if (!market) return "Loading market…";
     if (balance === null) return wallet.error ?? "Loading wallet balance…";
-    if (!wallet.balances?.sol) return "Your burner needs devnet SOL for transaction fees.";
+    if (!wallet.balances?.sol && balance === 0) {
+      return wallet.fund?.funded === false && wallet.fund.status === 429
+        ? `The pm-AMM test faucet has hit its limit, so this wallet has no funds yet.${
+            wallet.fund.retryAfterSecs ? ` Try again in ${fmtTimeLeft(wallet.fund.retryAfterSecs)}.` : ""
+          }`
+        : "This wallet has no test funds yet. Open the wallet menu and choose Get test funds.";
+    }
+    if (!wallet.balances?.sol) return "Your wallet needs devnet SOL for transaction fees.";
     if (collateralRaw <= 0) return "Enter collateral.";
     if (collateralRaw > balance * 1_000_000) return "Not enough mUSDC in your wallet.";
     if (quote.err) return quote.err;
@@ -107,19 +113,37 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
     return null;
   })();
 
+  // The program only opens against a mark younger than max_staleness_secs. When the keeper is behind,
+  // the ticket runs the permissionless update_twap itself, in the same transaction.
+  const markAge = snapshot && now ? now - snapshot.perp.lastUpdateTs : null;
+  const markStale = markAge !== null && snapshot ? markAge > snapshot.config.params.maxStalenessSecs : false;
+
   async function submit() {
     if (!q || !wallet.provider || blocker) return;
     setSubmitting(true);
     setResult(null);
-    try {
-      const r = await openPosition({
-        provider: wallet.provider,
+    const provider = wallet.provider;
+    const open = (refreshTwap: boolean) =>
+      openPosition({
+        provider,
         pmMarket,
         market: market ?? undefined,
         side,
         collateral: q.collateral,
         leverageBps: q.leverageBps,
         minTokensOut: q.minTokensOut,
+        refreshTwap,
+      });
+    try {
+      // Refresh once the mark is old enough for update_twap to accept (twice its minimum interval, to
+      // leave room for clock drift). If this clock and the chain's disagree, try the other way once.
+      const minGap = snapshot?.config.params.twapMinIntervalSecs ?? 15;
+      const refresh = markAge !== null && markAge >= minGap * 2;
+      const r = await open(refresh).catch((e) => {
+        const msg = errorMessage(e);
+        if (refresh && /TwapTooSoon|updated too recently/i.test(msg)) return open(false);
+        if (!refresh && /StaleFeed|feed is stale/i.test(msg)) return open(true);
+        throw e;
       });
       setResult({ ok: true, msg: `Opened ${side} ${q.leverage}x`, sig: r.signature });
       wallet.refresh();
@@ -256,6 +280,9 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
             )}
           </button>
           {blocker && !submitting && <p className="mt-2 text-center text-[13px] leading-snug text-faint">{blocker}</p>}
+          {!blocker && !submitting && markStale && (
+            <p className="mt-2 text-center text-[13px] leading-snug text-faint">The mark is out of date. This trade refreshes it first.</p>
+          )}
         </div>
 
         {result && (

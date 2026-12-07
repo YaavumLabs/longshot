@@ -198,6 +198,8 @@ export interface RiskConfig {
   taperMaintenanceBps: number[];
   taperMaxLeverageBps: number[];
   maxStalenessSecs: number;
+  /** update_twap is rejected if called sooner than this after the last sample. */
+  twapMinIntervalSecs: number;
   minCollateral: BN;
   oiCapBps: number;
   positionCapBps: number;
