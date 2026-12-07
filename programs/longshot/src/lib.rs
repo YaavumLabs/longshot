@@ -23,7 +23,7 @@ pub mod state;
 use instructions::*;
 use state::{ConfigParams, Side};
 
-declare_id!("J4c3MYA67LGbC5W4nYn4ppGENS2MoFqjRQt4PxRzAPWG");
+declare_id!("FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja");
 
 // CPI client generated from idls/pm_amm.json (pm-AMM SDK 0.2.0 IDL).
 declare_program!(pm_amm);

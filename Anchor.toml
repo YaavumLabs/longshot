@@ -7,12 +7,11 @@ package_manager = "pnpm"
 resolution = true
 skip-lint = false
 
-# Run `anchor keys sync` after the first `anchor build` to replace the placeholder id.
-[programs.localnet]
-longshot = "J4c3MYA67LGbC5W4nYn4ppGENS2MoFqjRQt4PxRzAPWG"
-
 [programs.devnet]
-longshot = "J4c3MYA67LGbC5W4nYn4ppGENS2MoFqjRQt4PxRzAPWG"
+longshot = "FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja"
+
+[programs.localnet]
+longshot = "FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja"
 
 [provider]
 cluster = "devnet"
