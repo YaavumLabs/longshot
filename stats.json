@@ -1,0 +1,21 @@
+{
+  "updatedAt": "2026-12-07T13:24:28.970Z",
+  "program": "FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja",
+  "human": {
+    "users": 0,
+    "trades": 0,
+    "opens": 0,
+    "closes": 0,
+    "liquidations": 0,
+    "settlements": 0,
+    "volume": 0,
+    "pmAmmFees": 0
+  },
+  "bot": {
+    "users": 0,
+    "trades": 0,
+    "volume": 0,
+    "pmAmmFees": 0
+  },
+  "method": "Human = Longshot program events (every open/close/liquidation is a pm-AMM swap via CPI). Fees = 2% of the USDC leg. Bot = Fair-Value Vault wallet swaps, logged by the bot."
+}
