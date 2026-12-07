@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { NAV_ITEMS } from "@/config/nav";
@@ -49,12 +50,5 @@ function StaticNav() {
 }
 
 function Logo() {
-  // A long-odds arrow breaking out of its box.
-  return (
-    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="19" height="19" rx="3" stroke="var(--color-line-strong)" />
-      <path d="M6 17 L11 12 L13.5 14.5 L19 7" stroke="var(--color-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M15 7 H19 V11" stroke="var(--color-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+  return <Image src="/brand/mark.png" alt="" width={24} height={24} priority />;
 }

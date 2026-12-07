@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useRef, type ReactNode } from "react";
 import NumberFlow from "@number-flow/react";
@@ -221,14 +222,25 @@ function TwapLines() {
 }
 
 function Tokens() {
+  const coin = "h-auto w-[132px] drop-shadow-[0_20px_22px_rgba(0,0,0,0.55)] transition-transform duration-500 ease-(--ease-ui) sm:w-[150px]";
   return (
-    <div className="group/t flex items-center justify-center" aria-hidden="true">
-      <span className="ls-display grid h-28 w-28 place-items-center rounded-full bg-long text-[26px] text-bg shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)] transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:-translate-x-3 [.ls-card:hover_&]:-rotate-6">
-        YES
-      </span>
-      <span className="ls-display -ml-7 grid h-28 w-28 place-items-center rounded-full bg-short text-[26px] text-bg shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)] ring-4 ring-panel transition-transform duration-500 ease-(--ease-ui) [.ls-card:hover_&]:translate-x-3 [.ls-card:hover_&]:rotate-6">
-        NO
-      </span>
+    <div className="flex items-center justify-center" aria-hidden="true">
+      <Image
+        src="/brand/yes.webp"
+        alt=""
+        width={320}
+        height={320}
+        sizes="150px"
+        className={`${coin} [.ls-card:hover_&]:-translate-x-3 [.ls-card:hover_&]:-rotate-6`}
+      />
+      <Image
+        src="/brand/no.webp"
+        alt=""
+        width={320}
+        height={320}
+        sizes="150px"
+        className={`${coin} -ml-11 [.ls-card:hover_&]:translate-x-3 [.ls-card:hover_&]:rotate-6`}
+      />
     </div>
   );
 }

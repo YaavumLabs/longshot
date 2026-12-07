@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { AnimatePresence, motion, useScroll, useTransform } from "motion/react";
@@ -159,7 +160,7 @@ export function Closing() {
       <div className="mx-auto max-w-[1220px] px-5 pt-10 sm:px-8">
         {/* ---- call */}
         <Reveal>
-          <div className="ls-card relative px-6 py-16 text-center sm:px-12 sm:py-24">
+          <div className="ls-card relative px-6 pt-16 text-center sm:px-12 sm:pt-24">
             <span className="ls-beam" aria-hidden="true" />
             <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
               <div className="ls-grid absolute inset-0 opacity-70" />
@@ -176,6 +177,10 @@ export function Closing() {
               <Cta href="/shield" variant="ghost">
                 Hedge a perp with Shield
               </Cta>
+            </div>
+            {/* The shot on its way. The picture's empty top slides under the buttons. */}
+            <div className="pointer-events-none -mx-6 -mt-[15%] sm:-mx-12" aria-hidden="true">
+              <Image src="/brand/long-shot.webp" alt="" width={1819} height={1024} sizes="(min-width: 1220px) 1160px, 100vw" className="h-auto w-full" />
             </div>
           </div>
         </Reveal>

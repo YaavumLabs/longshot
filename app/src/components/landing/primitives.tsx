@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import Link from "next/link";
 import { motion } from "motion/react";
 import type { PointerEvent, ReactNode } from "react";
@@ -135,15 +136,9 @@ export function SectionHead({
   );
 }
 
-/** A long-odds arrow breaking out of its box. */
+/** The Longshot mark: an L whose foot turns into a rising arrow. */
 export function LogoMark({ size = 26 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <rect x="2.5" y="2.5" width="19" height="19" rx="6" stroke="rgba(255,255,255,0.22)" />
-      <path d="M6 17 L11 12 L13.5 14.5 L19 7" stroke="var(--color-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M15 7 H19 V11" stroke="var(--color-accent)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+  return <Image src="/brand/mark.png" alt="" width={size} height={size} priority />;
 }
 
 export function GithubIcon() {

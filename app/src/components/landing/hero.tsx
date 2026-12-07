@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { useRef, type CSSProperties } from "react";
 import { motion, useScroll, useSpring, useTransform } from "motion/react";
 import { Cta, GITHUB, GithubIcon } from "./primitives";
@@ -96,6 +97,13 @@ export function Hero() {
 
       {/* ---- the product window */}
       <div className="ls-rise relative mx-auto mt-16 max-w-[1220px] px-3 sm:mt-20 sm:px-6" style={{ perspective: 1800, "--i": 5 } as CSSProperties}>
+        {/* A trajectory that passes behind the window. Its low point sits on the window's top edge. */}
+        <div
+          className="pointer-events-none absolute left-1/2 top-0 hidden w-[112%] max-w-[1500px] -translate-x-1/2 -translate-y-[80%] md:block"
+          aria-hidden="true"
+        >
+          <Image src="/brand/hero.webp" alt="" width={1819} height={1024} sizes="(min-width: 768px) 112vw, 1px" className="h-auto w-full" priority />
+        </div>
         <motion.div style={{ rotateX, scale, y: lift, transformOrigin: "50% 0%" }} className="ls-frame ls-tilt">
           <span className="ls-beam" aria-hidden="true" />
           <TicketDemo />
