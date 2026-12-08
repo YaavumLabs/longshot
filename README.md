@@ -143,14 +143,41 @@ pnpm dev
 
 ## Status
 
+Program: [`FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja`](https://solscan.io/account/FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja?cluster=devnet) on devnet.
+
 | Item | State |
 |---|---|
 | Program compiles (host), math unit tests pass, incl. price check vs a live devnet market | Done |
 | pm-AMM `Market` byte layout read from live devnet accounts | Verified |
-| pm-AMM swap cost: 500k-680k CU per tx on devnet, so a CPI fits in 1.4M | Measured |
 | IDL generated from the program; app wired to it (lint, types, build, all routes 200) | Done |
 | Independent pre-launch review of the program; high and medium findings fixed | Done |
-| SBF build, devnet deploy, end-to-end open → liquidate → settle | To do: see the [milestones](https://github.com/YaavumLabs/longshot/milestones) |
+| SBF build and devnet deploy; config and pool initialized, pool seeded, ladder markets listed | Done |
+| Open and close, long and short, through the pm-AMM CPI on devnet (table below) | Done |
+| End-to-end go/no-go (`bots/src/e2e.cjs`): 5x long → price pushed down → keeper liquidates | GO |
+| Ladder rungs resolved on schedule by the Phoenix rule and markets settled by the keeper | Done |
+| Keeper, resolver, fair-value vault and stats publisher running under `ops.cjs` | Running |
+
+Devnet transactions (compute units from the confirmed transactions; the limit is 1.4M per tx):
+
+| Step | CU | Transaction |
+|---|---|---|
+| Open long, 3x (includes the `update_twap` crank and the pm-AMM swap) | 615,622 | [Solscan](https://solscan.io/tx/5ehRLtz1q4y1RSE7FMQbx6jYgWBHDmu7Rp5cvitvHkqMATkUB5GxjggWXZxenxB3DDDSw1LwFiDi8TC2NwUaU6rM?cluster=devnet) |
+| Open short, 3x | 615,254 | [Solscan](https://solscan.io/tx/3UiLdx1UESdEr5me2Rtn4MfJYTzXSdxgT4dyc33NVaePYiFT2rTkhmZX8xE9va4jHRbhxQKmVDZsHL2MkYeBarzP?cluster=devnet) |
+| Close short | 510,046 | [Solscan](https://solscan.io/tx/4GuRJUwrEWt4qA25FBYG2ZznS3TnLF9D1hEz9wak5ZGAjSyXGbfFzjHXBwWBWmKaWbbuDxe8nFTAfCk5wQmpf7Jx?cluster=devnet) |
+| Close long | 524,661 | [Solscan](https://solscan.io/tx/BvitLCbGcp74RBGr4pfAgZ4sXWZgjPL5UhhVGdp3mGyMLQdN1NopRCUDcLoBF43hMD9RAsieXWcYADmsfsYvbnW?cluster=devnet) |
+| Liquidation by the keeper (e2e run) | 570,256 | [Solscan](https://solscan.io/tx/4fxz9HodZjJRgG233fztdc8MTvmnbkb82rgHznLrYjLUBeiYQ3m23Kc2D8K8yYFCdm7s8shKYSURueQPqdx4AdzH?cluster=devnet) |
+| Ladder rung resolved NO (Phoenix mark $59 < K $59.83) | n/a | [Solscan](https://solscan.io/tx/7GZc1hKKwfZzR4DMFrHRXtyLgq7wLVEx6LGCrzqHPCWrgZg9s5ircgXQTGsuADjaauefk7LCBS4VmSLwMH3rAm9?cluster=devnet) |
+| Market settled by the keeper | n/a | [Solscan](https://solscan.io/tx/3eoYNF5LHoLxWcD48bufvBEMJHJZFkQYXXyWDyU4L3pgSimf7TGFeMF4AyFQpXZUnmFkdrLCUd9KSPqQ9SzeYvj5?cluster=devnet) |
+
+What the live run showed:
+
+- The e2e liquidation left 0.38 mUSDC of bad debt in the pool: the e2e pushes the price well
+  past the liquidation point on purpose, in a 50 mUSDC market.
+- The ladder rungs are seeded with 50 mUSDC each, so positions are capped at about 6 mUSDC
+  notional per market. Deeper seeds lift the caps in proportion.
+- The bots run on one machine against the public devnet RPC, which rate-limits (HTTP 429);
+  every call retries with backoff.
+- Team wallets (builder, keeper, vault) are reported apart from human traders on the stats page.
 
 ## Team
 
