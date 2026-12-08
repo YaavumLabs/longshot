@@ -205,6 +205,55 @@ export interface RiskConfig {
   positionCapBps: number;
 }
 
+/**
+ * Size limits `open_position` enforces, from the pm-AMM pool depth V(P) = L_eff · φ(z).
+ * All amounts are raw 6-dp mUSDC.
+ */
+export interface SizeLimits {
+  /** Open interest one side may hold. */
+  sideCap: number;
+  /** Largest single position (notional). */
+  positionCap: number;
+  /**
+   * Largest notional the ticket offers for a new position on this side: what the caps allow, less
+   * SIZE_MARGIN, because depth shrinks every second and this clock can run behind the chain's.
+   */
+  maxNotional: number;
+}
+
+/** Share of the on-chain limit the ticket offers. */
+export const SIZE_MARGIN = 0.97;
+
+export function sizeLimits(
+  state: { x: number; y: number; lEff: number },
+  params: Pick<RiskConfig, "oiCapBps" | "positionCapBps">,
+  /** Notional already open on the side being opened. */
+  sideOi: number,
+): SizeLimits {
+  const z = state.lEff > 0 ? (state.y - state.x) / state.lEff : 0;
+  const depth = Math.floor((state.lEff * Math.exp((-z * z) / 2)) / Math.sqrt(2 * Math.PI));
+  const sideCap = Math.floor((depth * params.oiCapBps) / 10_000);
+  const positionCap = Math.floor((sideCap * params.positionCapBps) / 10_000);
+  const maxNotional = Math.max(0, Math.floor(Math.min(sideCap - sideOi, positionCap) * SIZE_MARGIN));
+  return { sideCap, positionCap, maxNotional };
+}
+
+/** Largest collateral (raw) at `leverage`: the position must fit `maxNotional` and the pool must cover the loan. */
+export function maxCollateralAt(maxNotional: number, leverage: number, poolLiquidity: number): number {
+  if (leverage <= 1) return 0;
+  return Math.max(0, Math.floor(Math.min(maxNotional / leverage, poolLiquidity / (leverage - 1))));
+}
+
+/**
+ * Highest leverage, on the slider's steps, at which the minimum collateral still fits `maxNotional`.
+ * Below MIN_LEVERAGE means the market has no room for a new position.
+ */
+export function maxLeverageForSize(maxNotional: number, minCollateral: number): number {
+  if (minCollateral <= 0) return MAX_LEVERAGE;
+  const steps = Math.floor(maxNotional / minCollateral / LEVERAGE_STEP + 1e-9);
+  return Math.min(MAX_LEVERAGE, steps * LEVERAGE_STEP);
+}
+
 export function riskBand(config: RiskConfig, market: { startTs: number; endTs: number }, now: number) {
   const left = Math.max(0, market.endTs - now);
   const leftBps = Math.floor(10_000 * left / Math.max(1, market.endTs - market.startTs));
