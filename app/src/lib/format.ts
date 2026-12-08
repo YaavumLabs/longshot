@@ -65,7 +65,20 @@ export function toRawUsdc(human: string | number): number {
   return Number.isFinite(n) && n > 0 ? Math.round(n * RAW) : 0;
 }
 
+/** The error text as thrown, for matching on program error names. */
+export function rawError(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
+}
+
+/** True when a swap missed its minimum output because the price moved. */
+export function isSlippage(e: unknown): boolean {
+  return /SlippageExceeded|Slippage tolerance exceeded/i.test(rawError(e));
+}
+
+/** An error as a sentence a trader can act on. Anchor errors are cut down to their message. */
 export function errorMessage(e: unknown): string {
-  if (e instanceof Error) return e.message;
-  return String(e);
+  const raw = rawError(e);
+  if (isSlippage(e)) return "The price moved before the trade landed. Try again.";
+  const anchor = /Error Message: (.+?)\.?\s*$/.exec(raw);
+  return anchor ? `${anchor[1]}.` : raw;
 }

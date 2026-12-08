@@ -98,6 +98,14 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
 
   const snapshot = usePolling(() => fetchMarketSnapshot(connection, pubkey), POLL_MS, `perp:${pm}`, Boolean(status?.ready));
 
+  // After a trade, or when a quote turns out to be stale, re-read the market and the listing at once.
+  const { refresh: refreshMarket } = markets;
+  const { refresh: refreshSnapshot } = snapshot;
+  const onRefresh = useCallback(() => {
+    refreshMarket();
+    refreshSnapshot();
+  }, [refreshMarket, refreshSnapshot]);
+
   const marketSnapshot = snapshot.data;
   const perp = marketSnapshot?.perp;
   const band = snapshot.data && now ? riskBand(snapshot.data.config.params, snapshot.data.perp, now) : null;
@@ -198,6 +206,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
             prefill={prefill}
             onLiquidationLevel={onLiquidationLevel}
             onOpened={onOpened}
+            onRefresh={onRefresh}
           />
         </div>
         <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-1">
@@ -234,7 +243,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
             )}
           </Panel>
 
-          <PositionsList perp={perp} market={market} now={now} mm={band?.mm} listingReason={listingReason} nonce={nonce} />
+          <PositionsList perp={perp} market={market} now={now} mm={band?.mm} listingReason={listingReason} nonce={nonce} onRefresh={onRefresh} />
 
           <Panel title="Market details">
             <div className="grid gap-x-10 px-5 py-4 md:grid-cols-2">
