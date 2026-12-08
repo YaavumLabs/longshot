@@ -60,5 +60,32 @@
     "endTs": 1796691600,
     "seedBps": 3776,
     "creator": "7oMRhtJCkyBkmpx4c9TTuNh2CaUiTxtan34rPZPVRRAW"
+  },
+  {
+    "pmMarket": "3bEoP5fQuXQNbbTWherYF7AJQdwMQZxnRcP74SV4qnBS",
+    "label": "SOL > $58.21 · 08:00 UTC",
+    "symbol": "SOL",
+    "strike": 58.21,
+    "endTs": 1796716800,
+    "seedBps": 6119,
+    "creator": "7oMRhtJCkyBkmpx4c9TTuNh2CaUiTxtan34rPZPVRRAW"
+  },
+  {
+    "pmMarket": "12GsvU1xJ7EBfwCtZ4eeCGVQjRqVLi4ZWfZHsa9k3qU9",
+    "label": "SOL > $58.80 · 08:00 UTC",
+    "symbol": "SOL",
+    "strike": 58.8,
+    "endTs": 1796716800,
+    "seedBps": 4933,
+    "creator": "7oMRhtJCkyBkmpx4c9TTuNh2CaUiTxtan34rPZPVRRAW"
+  },
+  {
+    "pmMarket": "9y4V4Bw99bQMjogukF1Pz1dESK2fAJGdXADJALusFtgA",
+    "label": "SOL > $59.39 · 08:00 UTC",
+    "symbol": "SOL",
+    "strike": 59.39,
+    "endTs": 1796716800,
+    "seedBps": 3764,
+    "creator": "7oMRhtJCkyBkmpx4c9TTuNh2CaUiTxtan34rPZPVRRAW"
   }
 ]
