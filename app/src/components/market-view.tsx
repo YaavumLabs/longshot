@@ -15,6 +15,7 @@ import { fmtNum, fmtPct, fmtTimeLeft, fmtUsdc, shortAddr } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { addSample, usePriceSamples } from "@/lib/price-samples";
 import { PositionsList } from "./positions-list";
+import { RiskPanel } from "./risk-panel";
 import { Probability } from "./probability";
 import { SolChart } from "./sol-chart";
 import { fairProbability } from "@/lib/fair";
@@ -35,7 +36,7 @@ function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
 
-function parsePrefill(sp: SearchParams): TicketPrefill & { from?: string } {
+function parsePrefill(sp: SearchParams): TicketPrefill & { from?: string; payoff?: "cards" | "slider" } {
   const side = first(sp.side);
   const lev = Number(first(sp.leverage));
   const col = first(sp.collateral);
@@ -44,6 +45,7 @@ function parsePrefill(sp: SearchParams): TicketPrefill & { from?: string } {
     leverage: Number.isFinite(lev) && lev > 0 ? clampLeverage(lev) : undefined,
     collateral: col && Number(col) > 0 ? col : undefined,
     from: first(sp.from),
+    payoff: first(sp.payoff) === "slider" ? "slider" : "cards",
   };
 }
 
@@ -79,7 +81,7 @@ export function MarketView({ params, searchParams }: Props) {
   return <MarketScreen key={pm} pm={pm} pubkey={pubkey} prefill={prefill} />;
 }
 
-function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; prefill: TicketPrefill & { from?: string } }) {
+function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; prefill: TicketPrefill & { from?: string; payoff?: "cards" | "slider" } }) {
   const listed = findListedMarket(pm);
   const keys = useMemo(() => [pubkey], [pubkey]);
   const markets = useMarkets(keys);
@@ -214,6 +216,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
             fair={fair}
             unavailable={listingReason ?? markets.error ?? (notFound ? "No pm-AMM market at this address." : null)}
             prefill={prefill}
+            payoff={prefill.payoff}
             onLiquidationLevel={onLiquidationLevel}
             onOpened={onOpened}
             onRefresh={onRefresh}
@@ -254,6 +257,8 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
           </Panel>
 
           <PositionsList perp={perp} market={market} now={now} mm={band?.mm} repayFrom={band?.repayFrom} listingReason={listingReason} nonce={nonce} onRefresh={onRefresh} />
+
+          <RiskPanel market={market} now={now} snapshot={snapshot.data ?? null} />
 
           <Panel title="Market details">
             <div className="grid gap-x-10 px-5 py-4 md:grid-cols-2">
