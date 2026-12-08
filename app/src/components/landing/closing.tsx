@@ -173,7 +173,7 @@ export function Closing() {
                 Devnet only. One tap makes a burner wallet with mUSDC from the pm-AMM faucet, and you can open a position a minute later.
               </p>
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3 lg:justify-start">
-                <Cta href="/markets">Open a position</Cta>
+                <Cta href="/try">Open a position</Cta>
                 <Cta href="/shield" variant="ghost">
                   Hedge with Shield
                 </Cta>
