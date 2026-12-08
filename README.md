@@ -86,6 +86,10 @@ expiry**; it does not pay if SOL only touches K and recovers.
 - **The pool takes the resolution jump.** If a market resolves against a position, the tokens go
   to 0 and the pool loses the loan beyond the collateral. The taper and close-only window exist
   to limit this.
+- **Fee SOL comes from a team wallet.** The pm-AMM faucet gives a new burner 1,000 mUSDC but sends
+  devnet SOL only during events, and the public devnet airdrop is closed. The app's `/api/gas`
+  route sends 0.02 devnet SOL from a team wallet to a burner that holds mUSDC and is short of SOL,
+  rate-limited per wallet and per IP.
 - **Devnet only, mock USDC (mUSDC).** The pm-AMM program has the same address on mainnet; this
   project never uses mainnet.
 - **Leveraged event contracts raise regulatory questions** that would need answers before any
@@ -137,7 +141,7 @@ node bots/src/ladder.cjs resolve       # after expiry
 node bots/src/stats.cjs                # traction numbers → app/public/stats.json
 node bots/src/e2e.cjs --keeper         # go/no-go: open → push price → liquidation, with Solscan links
 
-cp app/.env.example app/.env.local     # set NEXT_PUBLIC_LONGSHOT_PROGRAM_ID
+cp app/.env.example app/.env.local     # set NEXT_PUBLIC_LONGSHOT_PROGRAM_ID, and GAS_WALLET_SECRET for fee SOL
 pnpm dev
 ```
 
