@@ -14,6 +14,8 @@ const { ROOT } = require("./lib/env.cjs");
 
 const FEE_BPS = 200;
 const CACHE = path.join(c.DATA_DIR, "stats-cache.json");
+/** Write the cache every this many fetched transactions, so a failed run keeps its progress. */
+const CACHE_SAVE_EVERY = 50;
 
 /** Event data with BN as decimal strings and PublicKey as base58. */
 function plain(data) {
@@ -46,30 +48,39 @@ async function main() {
   const parser = new EventParser(program.programId, program.coder);
 
   const cache = fs.existsSync(CACHE) ? JSON.parse(fs.readFileSync(CACHE, "utf8")) : { seen: {}, events: [] };
-  let before;
-  for (;;) {
-    const sigs = await c.withRetry(() =>
-      connection.getSignaturesForAddress(program.programId, { before, limit: 1000 }),
-    );
-    if (!sigs.length) break;
-    let fresh = 0;
-    for (const s of sigs) {
-      if (s.err || cache.seen[s.signature]) continue;
-      const tx = await c.withRetry(() =>
-        connection.getTransaction(s.signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }),
-      );
-      cache.seen[s.signature] = true;
-      fresh++;
-      for (const ev of parser.parseLogs(tx?.meta?.logMessages ?? [])) {
-        cache.events.push({ name: ev.name, sig: s.signature, data: plain(ev.data) });
-      }
-      await c.sleep(120);
-    }
-    if (!fresh || sigs.length < 1000) break;
-    before = sigs[sigs.length - 1].signature;
-  }
   fs.mkdirSync(c.DATA_DIR, { recursive: true });
-  fs.writeFileSync(CACHE, JSON.stringify(cache));
+  const saveCache = () => fs.writeFileSync(CACHE, JSON.stringify(cache));
+  // Every instruction that emits a counted event (open, close, liquidate,
+  // liquidate_partial, settle_position) takes the pool account; the keeper's
+  // update_twap cranks do not. Scanning the pool skips thousands of cranks an
+  // hour that would otherwise be fetched one by one on a rate-limited RPC.
+  const scanAddress = c.pdas(program.programId).pool;
+  let before;
+  try {
+    for (;;) {
+      const sigs = await c.withRetry(() => connection.getSignaturesForAddress(scanAddress, { before, limit: 1000 }));
+      if (!sigs.length) break;
+      let fresh = 0;
+      for (const s of sigs) {
+        if (s.err || cache.seen[s.signature]) continue;
+        const tx = await c.withRetry(() =>
+          connection.getTransaction(s.signature, { maxSupportedTransactionVersion: 0, commitment: "confirmed" }),
+        );
+        cache.seen[s.signature] = true;
+        fresh++;
+        for (const ev of parser.parseLogs(tx?.meta?.logMessages ?? [])) {
+          cache.events.push({ name: ev.name, sig: s.signature, data: plain(ev.data) });
+        }
+        if (fresh % CACHE_SAVE_EVERY === 0) saveCache();
+        await c.sleep(120);
+      }
+      if (!fresh || sigs.length < 1000) break;
+      before = sigs[sigs.length - 1].signature;
+    }
+  } finally {
+    // Keep what was fetched even when the RPC gives up part way (429s).
+    saveCache();
+  }
 
   const n = (v) => Number(v);
   const users = new Set();
