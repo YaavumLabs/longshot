@@ -15,6 +15,8 @@ const geistMono = Geist_Mono({
 const sora = Sora({ variable: "--font-sora", subsets: ["latin"] });
 
 export const metadata: Metadata = {
+  // Absolute URLs for the share card. Set NEXT_PUBLIC_SITE_URL to serve it from another domain.
+  metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL || "https://longshot-odds.vercel.app"),
   title: { default: "Longshot · leveraged odds", template: "%s · Longshot" },
   description:
     "Go 2-5x long or short on the probability of a pm-AMM prediction market. Solana devnet.",
