@@ -65,19 +65,19 @@ earlier, so technically these are dated futures on the odds, with a perp-style t
 
 ## How it compares
 
-Four other entries in this hackathon also put leverage or perps next to prediction markets. This
-is what their READMEs say on Dec 8, 2026. We did not test their apps.
+Four other entries in this hackathon that we know of also put leverage or perps next to prediction
+markets. This is what their READMEs say on Dec 8, 2026. We did not test their apps.
 
-| Project | What you trade | Price used for margin | Where the trade happens | Leverage and liquidation |
+| Project | What you trade | Price it relies on | Where the trade happens | Leverage and liquidation |
 |---|---|---|---|---|
-| **Longshot** | Long or short on the YES odds of a binary pm-AMM market | A TWAP the program computes on-chain from the pm-AMM market's own reserves. No oracle and no price keeper | PREDICT's pm-AMM program, by CPI: every open and close is a swap there, the position holds its YES or NO tokens, and settlement is its `claim_winnings` | 2-5x from a lending pool. Liquidation at the TWAP with a bounded fill, open interest capped to the pm-AMM pool value `V(P)`, loans repaid before resolution |
-| [Bands](https://github.com/udaysehgal/bands) | A range of SOL's next close, over the legs of a pm-AMM group market | None: a liquidation sells first and reverts if the position turns out to be healthy | PREDICT's pm-AMM program, by CPI from its own margin program. Its keeper settles from an on-chain Pyth update | Up to 3x on one or two ranges from a lending pool. Positions are wound down 10 minutes before the close |
-| [If Only](https://github.com/RohanGlitched/if-only) | Perps on SOL, BTC and ETH inside the YES or the NO "world" of an event | Pyth spot plus skew for the perps. Its own pm-AMM, of the same construction, prices the event | Its own program and vault. Twin markets on PREDICT's program are created and awaiting liquidity | Margin in conditional dollars. Liquidation on a 10-minute average of each world's premium |
+| **Longshot** | Long or short on the YES odds of a binary pm-AMM market | A TWAP the program computes on-chain from the pm-AMM market's own reserves. No oracle and no price keeper | The PREDICT pm-AMM program, by CPI: every open and close is a swap there, the position holds its YES or NO tokens, and settlement is its `claim_winnings`. We resolve our ladder markets by hand from the Phoenix mark | 2-5x from a lending pool. Liquidation at the TWAP with a bounded fill, open interest capped to the pm-AMM pool value `V(P)`, loans repaid before resolution |
+| [Bands](https://github.com/udaysehgal/bands) | A range of SOL's next close, over the legs of a pm-AMM group market | None for liquidation: it sells first and reverts if the position turns out to be healthy. Pyth for settlement | The PREDICT pm-AMM program, by CPI from its own margin program. Its keeper settles the markets | Up to 3x on one or two ranges from a lending pool. Positions are wound down 10 minutes before the close |
+| [If Only](https://github.com/RohanGlitched/if-only) | Perps on SOL, BTC and ETH inside the YES or the NO "world" of an event | Pyth spot plus skew for the perps. Its own pm-AMM, of the same construction, prices the event | Its own program and vault. Twin markets on the PREDICT program are created and awaiting liquidity | Margin in conditional dollars. Liquidation on a 10-minute average of each world's premium |
 | [Swing](https://github.com/Nughair/swing-perps) | Perps on the YES odds of Polymarket markets | A keeper mirrors Polymarket's midpoint and signs each update | Its own program and LP pool, filled at the oracle price | Up to 5x, tapering to 1x before resolution. Margin on the worst-case loss |
-| [Mecha](https://github.com/danelerr/mecha) | Cover that pays if SOL touches a perp's liquidation price within a few hours | The Phoenix SOL mark, watched by its keeper | Each cover is a market on PREDICT's pm-AMM program and the cover is its YES token. No program of its own | No leverage |
+| [Mecha](https://github.com/danelerr/mecha) | Cover that pays if SOL touches a perp's liquidation price within a few hours | The Phoenix SOL mark, watched by its keeper | Each cover is a market on the PREDICT pm-AMM program and the cover is its YES token. No program of its own | No leverage |
 
 What is specific to Longshot: the mark comes from the pm-AMM's reserves on-chain, the open-interest
-cap follows the pm-AMM's own depth, and both the trade and the settlement go through PREDICT's
+cap follows the pm-AMM's own depth, and both the trade and the settlement go through the PREDICT
 program, so all of the volume and fees land on it.
 
 What the others do that Longshot does not: Bands prices where SOL closes and not only up or down.
