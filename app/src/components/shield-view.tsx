@@ -167,7 +167,7 @@ export function ShieldView() {
                 {plan?.quote && plan.collateral !== null ? (
                   <div className="border-y border-line py-1">
                     <Row label="Collateral (pre-filled)" value={`${fmtUsdc(plan.collateral)} mUSDC`} />
-                    <Row label="If it pays at expiry" value={fmtSignedUsdc(plan.quote.profitIfWin)} tone="long" hint="(≈ your margin)" />
+                    <Row label="If it pays at expiry, up to" value={fmtSignedUsdc(plan.quote.profitIfWin)} tone="long" hint="(≈ your margin)" />
                     <Row label="Max loss" value={`${fmtUsdc(plan.quote.maxLoss)} mUSDC`} tone="short" />
                     <Row
                       label="Est. liquidation at 5% maintenance (YES)"

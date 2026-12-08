@@ -10,6 +10,10 @@
  *   s        = side price: YES price p for a long, (1 − p) for a short
  *   equity   = tokens × s − debt
  *   s_liq    = debt / (tokens × (1 − mm))   → long p_liq = s_liq, short p_liq = 1 − s_liq
+ *
+ * No loan is held to resolution. The last taper band sets maintenance to 99.99%, so there the
+ * keeper sells part of every position that still has a loan to repay it (see `riskBand`). What
+ * is left has no loan and pays 1 per token if its side wins.
  */
 import type { BN } from "@anchor-lang/core";
 import type { MarketAccount, SwapDirection } from "@pm-amm/sdk";
@@ -102,7 +106,11 @@ export interface TicketQuote {
   instantlyLiquidatable: boolean;
   /** The most you can lose (raw) = collateral. */
   maxLoss: number;
-  /** If the side wins at expiry: tokens redeem at 1, repay debt. */
+  /**
+   * If the side wins, at most this: the tokens left after the loan is repaid redeem at 1. The
+   * loan is repaid by selling tokens before expiry, and the fewest are sold when they trade near
+   * 1 by then (the loan plus the 2% swap fee). At a lower price more are sold and less is left.
+   */
   payoutIfWin: number;
   profitIfWin: number;
   oneX: OneXQuote;
@@ -147,6 +155,8 @@ export function quoteTicket(input: TicketInput): TicketQuote {
   const liqDistance = side === "long" ? yesPrice - liqProb : liqProb - yesPrice;
 
   const one = quoteSwap(market, buyDirection(side), collateral, now);
+  // Fewest tokens the loan repayment can take: sold near 1, less the swap fee.
+  const loanTokens = Math.ceil(debt / (1 - PM_AMM_FEE_RATE));
 
   return {
     side,
@@ -171,8 +181,8 @@ export function quoteTicket(input: TicketInput): TicketQuote {
     liqDistance,
     instantlyLiquidatable: !(liqSidePrice < sideSpot),
     maxLoss: collateral,
-    payoutIfWin: tokens - debt,
-    profitIfWin: tokens - debt - collateral,
+    payoutIfWin: tokens - loanTokens,
+    profitIfWin: tokens - loanTokens - collateral,
     oneX: {
       tokens: one.out,
       entryPrice: one.out > 0 ? collateral / one.out : 0,
@@ -254,12 +264,26 @@ export function maxLeverageForSize(maxNotional: number, minCollateral: number): 
   return Math.min(MAX_LEVERAGE, steps * LEVERAGE_STEP);
 }
 
+/** A band with maintenance at or above this asks every loan back: any position with a loan is liquidatable in it. */
+export const LOAN_REPAY_MM = 0.99;
+
 export function riskBand(config: RiskConfig, market: { startTs: number; endTs: number }, now: number) {
+  const life = Math.max(1, market.endTs - market.startTs);
   const left = Math.max(0, market.endTs - now);
-  const leftBps = Math.floor(10_000 * left / Math.max(1, market.endTs - market.startTs));
+  const leftBps = Math.floor(10_000 * left / life);
   const band = config.taperTimeLeftBps.findIndex(threshold => leftBps > threshold);
   const index = band < 0 ? config.taperTimeLeftBps.length : band;
-  return { mm: config.taperMaintenanceBps[index] / 10_000, maxLeverage: config.taperMaxLeverageBps[index] / 10_000 };
+  // The first band that asks every loan back, and the time it starts (unix seconds).
+  const repayBand = config.taperMaintenanceBps.findIndex(bps => bps / 10_000 >= LOAN_REPAY_MM);
+  const repayFrom =
+    repayBand < 0 ? null : repayBand === 0 ? market.startTs : market.endTs - Math.floor((life * config.taperTimeLeftBps[repayBand - 1]) / 10_000);
+  return {
+    mm: config.taperMaintenanceBps[index] / 10_000,
+    maxLeverage: config.taperMaxLeverageBps[index] / 10_000,
+    /** When the keeper starts repaying loans from the positions; null if the config has no such band. */
+    repayFrom,
+    repaying: repayFrom !== null && now >= repayFrom,
+  };
 }
 
 export interface PositionMark {

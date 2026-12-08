@@ -353,7 +353,7 @@ const COSTS: { value: number; dp?: number; prefix?: string; suffix: string; labe
     value: 5,
     suffix: "%",
     label: "Maintenance margin",
-    body: "Equity under this at the TWAP and anyone can liquidate. It rises toward 20% as expiry nears.",
+    body: "Equity under this at the TWAP and anyone can liquidate. It rises to 12% as expiry nears, and in the last tenth of a market every loan is repaid.",
   },
   {
     value: 5,
@@ -365,7 +365,7 @@ const COSTS: { value: number; dp?: number; prefix?: string; suffix: string; labe
     value: 1,
     suffix: ":1",
     label: "Settlement",
-    body: "After the market resolves, winning tokens redeem one for one. A losing position ends at zero, and the pool takes the loan beyond your collateral.",
+    body: "Loans are repaid from the positions before a market resolves. After it resolves, the winning tokens you still hold redeem one for one and losing tokens end at zero.",
   },
 ];
 

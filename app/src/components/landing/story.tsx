@@ -79,7 +79,7 @@ const STEPS: { title: string; body: string; scene: () => ReactNode }[] = [
   },
   {
     title: "Close, get liquidated, or settle",
-    body: "Sell back at any time. If your equity at the TWAP falls under maintenance, anyone can liquidate. After the market resolves, winning tokens redeem 1:1.",
+    body: "Sell back at any time. If your equity at the TWAP falls under maintenance, anyone can liquidate. Near the end the loan is repaid from the position, and after the market resolves the winning tokens left redeem 1:1.",
     scene: SceneExit,
   },
 ];
