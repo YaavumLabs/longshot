@@ -9,6 +9,8 @@ from the pm-AMM resolution.
 
 **Live app (Solana devnet, play money): https://longshot-odds.vercel.app**
 
+**Demo video (1:50): https://youtu.be/3_R3tBdadIQ**
+
 Try it in a minute, with nothing to install:
 
 1. Open [longshot-odds.vercel.app/try](https://longshot-odds.vercel.app/try). The app makes a wallet
