@@ -220,6 +220,8 @@ export interface RiskConfig {
  * All amounts are raw 6-dp mUSDC.
  */
 export interface SizeLimits {
+  /** The pm-AMM pool value V(P) now. The caps below are shares of it. */
+  depth: number;
   /** Open interest one side may hold. */
   sideCap: number;
   /** Largest single position (notional). */
@@ -245,7 +247,7 @@ export function sizeLimits(
   const sideCap = Math.floor((depth * params.oiCapBps) / 10_000);
   const positionCap = Math.floor((sideCap * params.positionCapBps) / 10_000);
   const maxNotional = Math.max(0, Math.floor(Math.min(sideCap - sideOi, positionCap) * SIZE_MARGIN));
-  return { sideCap, positionCap, maxNotional };
+  return { depth, sideCap, positionCap, maxNotional };
 }
 
 /** Largest collateral (raw) at `leverage`: the position must fit `maxNotional` and the pool must cover the loan. */
@@ -283,6 +285,57 @@ export function riskBand(config: RiskConfig, market: { startTs: number; endTs: n
     /** When the keeper starts repaying loans from the positions; null if the config has no such band. */
     repayFrom,
     repaying: repayFrom !== null && now >= repayFrom,
+  };
+}
+
+export interface TaperStep {
+  /** Unix seconds. */
+  from: number;
+  to: number;
+  /** Highest leverage a new position may take in this part; 0 = close-only. */
+  maxLeverage: number;
+  /** Every loan is asked back here (see LOAN_REPAY_MM). */
+  repay: boolean;
+}
+
+/** The parts of a market's life, first to last, with the leverage each one allows. */
+export function taperSchedule(config: RiskConfig, market: { startTs: number; endTs: number }): TaperStep[] {
+  const life = Math.max(1, market.endTs - market.startTs);
+  const cuts = [market.startTs, ...config.taperTimeLeftBps.map((bps) => market.endTs - Math.floor((life * bps) / 10_000)), market.endTs];
+  return config.taperMaxLeverageBps.map((lev, i) => ({
+    from: cuts[i],
+    to: cuts[i + 1],
+    maxLeverage: lev / 10_000,
+    repay: config.taperMaintenanceBps[i] / 10_000 >= LOAN_REPAY_MM,
+  }));
+}
+
+/** The YES odds after a move of `points` in the position's favour, kept inside 3%..97%. */
+export function favourableOdds(yesPrice: number, side: Side, points = 0.1): number {
+  return side === "long" ? Math.max(yesPrice, Math.min(0.97, yesPrice + points)) : Math.min(yesPrice, Math.max(0.03, yesPrice - points));
+}
+
+export interface MovePnl {
+  /** Profit of the leveraged position (raw); the whole collateral is lost once it is liquidated. */
+  leveraged: number;
+  /** Profit of the same collateral spent on the token at 1x (raw). */
+  oneX: number;
+  liquidated: boolean;
+}
+
+/**
+ * Estimated profit if the position is sold when the YES odds stand at `yesProb`: the tokens at
+ * that price, less the 2% swap fee, the loan and the collateral. The price impact of the sale is
+ * not included, so this is an estimate.
+ */
+export function pnlAtOdds(q: TicketQuote, yesProb: number): MovePnl {
+  const s = sidePrice(Math.min(1, Math.max(0, yesProb)), q.side);
+  const liquidated = q.debt > 0 && s <= q.liqSidePrice;
+  const sale = (tokens: number) => Math.floor(tokens * s * (1 - PM_AMM_FEE_RATE));
+  return {
+    leveraged: liquidated ? -q.collateral : sale(q.tokens) - q.debt - q.collateral,
+    oneX: sale(q.oneX.tokens) - q.collateral,
+    liquidated,
   };
 }
 

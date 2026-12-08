@@ -217,8 +217,8 @@ export function ShieldView() {
               .map(({ lm, i, s }) => {
               const chosen = pick?.lm.pmMarket === lm.pmMarket;
               return (
-                <li key={lm.pmMarket} className={`relative flex min-h-12 items-center justify-between gap-3 px-5 py-3 text-sm ${chosen ? "bg-white/[0.05]" : ""}`}>
-                  <span className={`truncate ${chosen ? "text-ink" : "text-dim"}`}>
+                <li key={lm.pmMarket} className={`relative flex min-h-12 flex-col justify-center gap-0.5 px-5 py-3 text-sm sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${chosen ? "bg-white/[0.05]" : ""}`}>
+                  <span className={`sm:truncate ${chosen ? "text-ink" : "text-dim"}`}>
                     {chosen && <span className="absolute inset-y-0 left-0 w-0.5 bg-accent" aria-hidden="true" />}
                     {lm.label}
                   </span>

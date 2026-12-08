@@ -5,6 +5,7 @@ import NumberFlow from "@number-flow/react";
 import { solscanTxUrl, type MarketAccount } from "@pm-amm/sdk";
 import { useWallet } from "./wallet-provider";
 import { Arrow, Notice, Row, Segmented } from "./ui";
+import { WalletSetup } from "./wallet-setup";
 import type { MarketSnapshot } from "@/lib/longshot/client";
 import { openPosition } from "@/lib/longshot/client";
 import {
@@ -14,8 +15,10 @@ import {
   MIN_LEVERAGE,
   PM_AMM_FEE_RATE,
   clampLeverage,
+  favourableOdds,
   maxCollateralAt,
   maxLeverageForSize,
+  pnlAtOdds,
   quoteTicket,
   riskBand,
   sidePrice,
@@ -76,6 +79,8 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
   // null = not chosen yet. The ticket then starts from a size and leverage this market can take.
   const [collateralInput, setCollateralInput] = useState<string | null>(prefill?.collateral ?? null);
   const [leverageInput, setLeverageInput] = useState<number | null>(prefill?.leverage ? clampLeverage(prefill.leverage) : null);
+  // The YES odds the "if YES moves to" slider stands at; until it is moved, ten points in the position's favour.
+  const [whatIfInput, setWhatIfInput] = useState<{ side: Side; odds: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string } | null>(null);
 
@@ -224,6 +229,14 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
 
   const long = side === "long";
   const token = long ? "YES" : "NO";
+  const whatIf = q ? (whatIfInput?.side === side ? whatIfInput.odds : favourableOdds(q.yesPrice, side)) : null;
+  const move = q && whatIf !== null ? pnlAtOdds(q, whatIf) : null;
+  const ifWins = q ? (
+    <p className="num text-[13px] leading-snug text-faint">
+      If {token} wins: {band?.repayFrom != null ? "up to " : ""}
+      <span className="text-dim">{fmtSignedUsdc(q.profitIfWin)}</span> at {q.leverage}x, <span className="text-dim">{fmtSignedUsdc(q.oneX.profitIfWin)}</span> at 1x.
+    </p>
+  ) : null;
   const fill = ((leverage - MIN_LEVERAGE) / (MAX_LEVERAGE - MIN_LEVERAGE)) * 100;
 
   return (
@@ -238,6 +251,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
       </div>
 
       <div className="space-y-6 p-5">
+        <WalletSetup />
         <Segmented
           label="Side"
           size="lg"
@@ -378,19 +392,50 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
           </Notice>
         )}
 
-        {/* Payoff vs 1x */}
-        {q && (
-          <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-[16px] bg-white/[0.06] px-4 py-3">
-              <div className="label">{q.leverage}x if {token} wins{band?.repayFrom != null ? ", up to" : ""}</div>
-              <div className="num mt-1 text-lg font-medium text-long">{fmtSignedUsdc(q.profitIfWin)}</div>
-              <div className="num text-[13px] text-faint">{band?.repaying ? "Close-only now" : `Liquidated at YES ${fmtPct(q.liqProb)}`}</div>
+        {/* What the leverage does when the odds move, next to the same collateral at 1x */}
+        {q && move && whatIf !== null && (
+          <div className="space-y-2.5">
+            <div>
+              <div className="mb-2 flex items-baseline justify-between">
+                <label htmlFor="what-if" className="label">
+                  If YES moves to
+                </label>
+                <span className="num text-[26px] leading-none font-medium tracking-tight text-ink">{fmtPct(whatIf, 0)}</span>
+              </div>
+              <input
+                id="what-if"
+                type="range"
+                className="ls-range mt-2"
+                min={1}
+                max={99}
+                step={1}
+                value={Math.round(whatIf * 100)}
+                onChange={(e) => setWhatIfInput({ side, odds: Number(e.target.value) / 100 })}
+                style={{ "--tone": "var(--color-ink)", "--fill": `${whatIf * 100}%` } as CSSProperties}
+              />
+              <div className="num mt-2 flex justify-between text-[13px] text-faint">
+                <span>1%</span>
+                <span>YES is at {fmtPct(q.yesPrice, 0)} now</span>
+                <span>99%</span>
+              </div>
             </div>
-            <div className="rounded-[16px] bg-white/[0.03] px-4 py-3">
-              <div className="label">1x, buying {token}</div>
-              <div className="num mt-1 text-lg font-medium text-dim">{fmtSignedUsdc(q.oneX.profitIfWin)}</div>
-              <div className="text-[13px] text-faint">Never liquidated</div>
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-[16px] bg-white/[0.06] px-4 py-3">
+                <div className="label">{q.leverage}x</div>
+                <div className={`num mt-1 text-lg font-medium ${move.leveraged >= 0 ? "text-long" : "text-short"}`}>
+                  {move.liquidated ? fmtSignedUsdc(move.leveraged) : `≈ ${fmtSignedUsdc(move.leveraged)}`}
+                </div>
+                <div className={`num text-[13px] ${move.liquidated ? "text-short" : "text-faint"}`}>
+                  {band?.repaying ? "Close-only now" : `Liquidated at YES ${fmtPct(q.liqProb)}`}
+                </div>
+              </div>
+              <div className="rounded-[16px] bg-white/[0.03] px-4 py-3">
+                <div className="label">1x, buying {token}</div>
+                <div className="num mt-1 text-lg font-medium text-dim">≈ {fmtSignedUsdc(move.oneX)}</div>
+                <div className="text-[13px] text-faint">Never liquidated</div>
+              </div>
             </div>
+            {ifWins}
           </div>
         )}
 

@@ -15,6 +15,7 @@ import { fmtNum, fmtPct, fmtTimeLeft, fmtUsdc, shortAddr } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { addSample, usePriceSamples } from "@/lib/price-samples";
 import { PositionsList } from "./positions-list";
+import { RiskPanel } from "./risk-panel";
 import { Probability } from "./probability";
 import { SolChart } from "./sol-chart";
 import { fairProbability } from "@/lib/fair";
@@ -254,6 +255,8 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
           </Panel>
 
           <PositionsList perp={perp} market={market} now={now} mm={band?.mm} repayFrom={band?.repayFrom} listingReason={listingReason} nonce={nonce} onRefresh={onRefresh} />
+
+          <RiskPanel market={market} now={now} snapshot={snapshot.data ?? null} />
 
           <Panel title="Market details">
             <div className="grid gap-x-10 px-5 py-4 md:grid-cols-2">
