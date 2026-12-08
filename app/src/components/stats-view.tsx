@@ -6,10 +6,10 @@ import { parseStats, type StatsBucket, type StatsPayload } from "@/lib/stats";
 import { Notice } from "./ui";
 
 const METRICS: { key: keyof StatsBucket; label: string; unit?: string; dp: number; note: string }[] = [
-  { key: "users", label: "Users", dp: 0, note: "Distinct wallets that opened a position" },
-  { key: "trades", label: "Trades", dp: 0, note: "Opens + closes + liquidations" },
-  { key: "volume", label: "Volume on pm-AMM", unit: "mUSDC", dp: 0, note: "Leveraged notional routed through pm-AMM swaps" },
-  { key: "pmAmmFees", label: "Fees paid to pm-AMM", unit: "mUSDC", dp: 2, note: "2% swap fee, entry and exit" },
+  { key: "users", label: "Traders", dp: 0, note: "Wallets outside the team that opened a Longshot position" },
+  { key: "trades", label: "Trades", dp: 0, note: "Opens, closes and liquidations of their positions" },
+  { key: "volume", label: "Volume on pm-AMM", unit: "mUSDC", dp: 0, note: "Leveraged size their positions sent through pm-AMM swaps" },
+  { key: "pmAmmFees", label: "Fees paid to pm-AMM", unit: "mUSDC", dp: 2, note: "2% swap fee, on entry and on exit" },
 ];
 
 async function loadStats(): Promise<StatsPayload> {
@@ -33,29 +33,32 @@ export function StatsView() {
 
       <div className="grid gap-4 sm:grid-cols-2">
         {METRICS.map((m) => {
+          // The large number is human activity only. Team tests and the vault bot sit below it, apart.
           const h = data?.human?.[m.key];
+          const t = data?.team?.[m.key];
           const b = data?.bot?.[m.key];
-          const total = h !== undefined || b !== undefined ? (h ?? 0) + (b ?? 0) : undefined;
           return (
             <section key={m.key} className="app-card p-6">
               <div className="flex items-baseline justify-between">
                 <h2 className="text-[15px] font-semibold text-ink">{m.label}</h2>
                 {m.unit && <span className="text-[13px] text-faint">{m.unit}</span>}
               </div>
-              <div className="ls-display mt-4 text-[44px] text-ink tabular-nums">{total !== undefined ? fmtNum(total, m.dp) : "—"}</div>
-              <div className="mt-6 grid grid-cols-2 gap-2">
-                <Split label="Human" value={h} dp={m.dp} />
-                <Split label="Bot" value={b} dp={m.dp} />
+              <div className="ls-display mt-4 text-[44px] text-ink tabular-nums">{h !== undefined ? fmtNum(h, m.dp) : "—"}</div>
+              <p className="mt-1 text-[13px] text-faint">{m.note}</p>
+              <div className="mt-5 grid grid-cols-2 gap-2">
+                <Split label="Team tests" value={t} dp={m.dp} />
+                <Split label="Vault bot" value={b} dp={m.dp} />
               </div>
-              <p className="mt-3 text-[13px] text-faint">{m.note}</p>
             </section>
           );
         })}
       </div>
 
       <p className="text-[13px] leading-relaxed text-faint">
-        Bots (keeper, vault, ladder) are counted separately from human traders so their activity never inflates the
-        human numbers.{data?.updatedAt ? ` Updated ${fmtUtc(data.updatedAt)}.` : ""}
+        The large numbers count Longshot positions from wallets outside the team, read from the program&apos;s events.
+        Team tests are the builder and test wallets running end-to-end checks. The vault bot is the Fair-Value
+        Vault: its numbers are its own swaps on the pm-AMM, not Longshot positions. Neither is added to the large
+        numbers.{data?.updatedAt ? ` Updated ${fmtUtc(data.updatedAt)}.` : ""}
       </p>
     </div>
   );
