@@ -1,11 +1,13 @@
-// Keeper: cranks update_twap, liquidates under-margined positions, settles
-// resolved markets and pays out positions. Every Longshot instruction it
-// sends is permissionless: the keeper holds no special key, anyone can run it.
+// Keeper: cranks update_twap, liquidates under-margined positions, repays
+// loans in the last taper band, settles resolved markets and pays out
+// positions. Every Longshot instruction it sends is permissionless: the keeper
+// holds no special key, anyone can run it.
 //
 //   node src/keeper.cjs [--once]
 require("./lib/env.cjs");
+const { BN } = require("@anchor-lang/core");
 const c = require("./lib/common.cjs");
-const { positionHealth } = require("./lib/longshot-math.cjs");
+const { positionHealth, loanRepaySale } = require("./lib/longshot-math.cjs");
 
 const ONCE = process.argv.includes("--once");
 const LOOP_SECS = 15; // pm-AMM kit RPC guidance: poll >= 15 s
@@ -13,6 +15,9 @@ const LOOP_SECS = 15; // pm-AMM kit RPC guidance: poll >= 15 s
 // this share of the position instead, largest first. Failed attempts stop at
 // preflight simulation, so they cost no fee.
 const PARTIAL_DIVISORS = [2, 4, 10];
+// Partial sales per position per tick while a loan is repaid in the last band.
+// Each sells at most half, so a 2x to 5x loan takes two to four.
+const REPAY_STEPS = 4;
 
 async function send(label, builder, pre = []) {
   try {
@@ -26,7 +31,12 @@ async function send(label, builder, pre = []) {
   }
 }
 
-async function liquidate(program, keypair, ids, perpMarket, position, pos, pmAccounts, pre) {
+/**
+ * Liquidates one position. `repaySale` (tokens) is tried first when the position has margin to
+ * spare and only its loan has to come back: that sale repays the loan and leaves the rest of the
+ * position with its owner. Returns "partial", "full" or null (nothing filled).
+ */
+async function liquidate(program, keypair, ids, perpMarket, position, pos, pmAccounts, pre, repaySale) {
   const shared = {
     liquidator: keypair.publicKey,
     config: ids.config,
@@ -40,14 +50,19 @@ async function liquidate(program, keypair, ids, perpMarket, position, pos, pmAcc
   // The owner may have closed its USDC account; recreate it so the payout lands.
   // A fresh keeper wallet has no mUSDC account for the bonus yet either.
   const prepend = [...pre, c.createAtaIx(keypair.publicKey, pos.owner), c.createAtaIx(keypair.publicKey, keypair.publicKey)];
+  if (repaySale) {
+    const part = program.methods.liquidatePartial(new BN(repaySale.toString())).accountsPartial(shared);
+    if (await send("liquidate_partial (repay loan)", part, prepend)) return "partial";
+  }
   const full = program.methods.liquidate().accountsPartial({ ...shared, owner: pos.owner });
-  if (await send("liquidate", full, prepend)) return;
+  if (await send("liquidate", full, prepend)) return "full";
   for (const div of PARTIAL_DIVISORS) {
     const tokens = pos.tokens.divn(div);
-    if (tokens.isZero()) return;
+    if (tokens.isZero()) return null;
     const part = program.methods.liquidatePartial(tokens).accountsPartial(shared);
-    if (await send(`liquidate_partial 1/${div}`, part, prepend)) return;
+    if (await send(`liquidate_partial 1/${div}`, part, prepend)) return "partial";
   }
+  return null;
 }
 
 async function tick({ keypair, pm }, program) {
@@ -82,11 +97,22 @@ async function tick({ keypair, pm }, program) {
 
     if (live) {
       const { accounts: pmAccounts, pre } = c.pmTradeAccounts(program.programId, keypair.publicKey, mk.pmMarket, pmAcc);
-      for (const { publicKey: position, account: pos } of mine) {
-        const h = positionHealth(pos, mk, params, now);
-        if (!h.liquidatable) continue;
-        console.log(`  liquidating ${position.toBase58().slice(0, 8)}… value ${h.value} debt ${pos.debt} mm ${h.mm}bps`);
-        await liquidate(program, keypair, ids, perpMarket, position, pos, pmAccounts, pre);
+      for (const { publicKey: position, account } of mine) {
+        let pos = account;
+        for (let step = 0; step < REPAY_STEPS; step++) {
+          const h = positionHealth(pos, mk, params, now);
+          if (!h.liquidatable) break;
+          // In the last band every position with a loan is liquidatable. One with margin to spare
+          // only has its loan repaid, in a few partial sales; the rest stays with its owner.
+          const repaySale = h.sound ? loanRepaySale(pos, mk, params.minCollateral) : null;
+          console.log(
+            `  ${repaySale ? "repaying the loan of" : "liquidating"} ${position.toBase58().slice(0, 8)}… value ${h.value} debt ${pos.debt} mm ${h.mm}bps`,
+          );
+          const done = await liquidate(program, keypair, ids, perpMarket, position, pos, pmAccounts, pre, repaySale);
+          if (done !== "partial" || !repaySale) break;
+          pos = await c.withRetry(() => program.account.position.fetchNullable(position));
+          if (!pos) break;
+        }
       }
     }
 

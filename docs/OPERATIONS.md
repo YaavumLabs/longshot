@@ -17,7 +17,7 @@ node src/ops.cjs --ladder --dry-run  # same, but ladder and vault only print wha
 
 | Job | When | What |
 |---|---|---|
-| `keeper.cjs` | always | TWAP crank every 15 s, liquidations (falls back to partial), `settle_market`, `settle_position`. Restarted if it exits: 5 s, doubling to 5 min, reset after 10 min up. |
+| `keeper.cjs` | always | TWAP crank every 15 s, liquidations (falls back to partial), loan repayment in the last taper band (partial sales that leave the rest of the position with its owner), `settle_market`, `settle_position`. Restarted if it exits: 5 s, doubling to 5 min, reset after 10 min up. |
 | `vault.cjs` | always, with `--vault` | Fair-value trading. Restarted the same way. |
 | `ladder.cjs resolve` | every `RESOLVE_MINS` (5) | Resolves our rungs past their end time with the published rule. Markets created by other wallets are skipped. |
 | `ladder.cjs create` + `admin.cjs list` | with `--ladder`, when none of our rungs stays open for `LADDER_LEAD_MINS` (60) more | Starts the next ladder (`LADDER_ARGS`, default `--hours 6 --rungs 2 --step 1 --seed 50`) and lists it on Longshot. Needs mUSDC for the seed. |
