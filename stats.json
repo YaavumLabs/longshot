@@ -1,27 +1,27 @@
 {
-  "updatedAt": "2026-12-08T04:27:43.475Z",
+  "updatedAt": "2026-12-08T04:32:21.172Z",
   "program": "FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja",
   "human": {
-    "users": 1,
-    "trades": 1,
-    "opens": 1,
+    "users": 0,
+    "trades": 0,
+    "opens": 0,
     "closes": 0,
     "liquidations": 0,
     "settlements": 0,
-    "volume": 3,
-    "pmAmmFees": 0.06
+    "volume": 0,
+    "pmAmmFees": 0
   },
   "team": {
-    "wallets": 1,
-    "trades": 7,
-    "volume": 25.18,
-    "pmAmmFees": 0.51
+    "wallets": 4,
+    "trades": 11,
+    "volume": 36.67,
+    "pmAmmFees": 0.74
   },
   "bot": {
     "users": 2,
-    "trades": 36,
-    "volume": 180,
-    "pmAmmFees": 3.6
+    "trades": 41,
+    "volume": 205,
+    "pmAmmFees": 4.1
   },
   "method": "Human = Longshot program events (every open/close/liquidation is a pm-AMM swap via CPI). Fees = 2% of the USDC leg. Team = builder and test wallets (end-to-end checks), not counted as human. Bot = Fair-Value Vault wallet swaps, logged by the bot."
 }
