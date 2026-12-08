@@ -210,6 +210,11 @@ export function ShieldView() {
             {CANDIDATES.map((lm, i) => {
               const m = markets.data?.[i] ?? null;
               const s = m && now ? marketState(m, now) : null;
+              return { lm, i, s, closed: !!s && (s.resolved || s.expired) };
+            })
+              // Open strikes first; ended ones sink to the bottom.
+              .sort((a, b) => Number(a.closed) - Number(b.closed))
+              .map(({ lm, i, s }) => {
               const chosen = pick?.lm.pmMarket === lm.pmMarket;
               return (
                 <li key={lm.pmMarket} className={`relative flex min-h-12 items-center justify-between gap-3 px-5 py-3 text-sm ${chosen ? "bg-white/[0.05]" : ""}`}>

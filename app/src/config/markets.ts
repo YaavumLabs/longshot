@@ -13,17 +13,23 @@ export interface ListedMarketParsed extends ListedMarket {
   strike: number | null;
   /** "above" for "SOL > $K" / "SOL ≥ $K"; "below" for "SOL < $K". */
   direction: "above" | "below" | null;
+  /** True when the label says "≥" / "at least" (or "≤"), so the list keeps the creator's wording. */
+  inclusive: boolean;
 }
 
 const STRIKE_RE = /SOL\s*(at least|above|below|>=|≥|>|<=|≤|<)\s*\$?\s*([0-9]+(?:\.[0-9]+)?)/i;
 
 /** Parse "SOL > $62 · 18:00 UTC" into { strike: 62, direction: "above" }. */
-export function parseStrike(label: string): { strike: number | null; direction: "above" | "below" | null } {
+export function parseStrike(label: string): {
+  strike: number | null;
+  direction: "above" | "below" | null;
+  inclusive: boolean;
+} {
   const m = STRIKE_RE.exec(label);
-  if (!m) return { strike: null, direction: null };
+  if (!m) return { strike: null, direction: null, inclusive: false };
   const op = m[1];
   const direction = /^(above|at least|>=?|≥)$/i.test(op) ? "above" : "below";
-  return { strike: Number(m[2]), direction };
+  return { strike: Number(m[2]), direction, inclusive: /^(at least|>=|≥|<=|≤)$/i.test(op) };
 }
 
 function parse(list: unknown): ListedMarketParsed[] {
@@ -38,7 +44,14 @@ function parse(list: unknown): ListedMarketParsed[] {
       const lbl = typeof label === "string" && label ? label : pmMarket;
       const parsed = parseStrike(lbl);
       const strike = Number.isFinite(item.strike) && item.strike > 0 ? item.strike : parsed.strike;
-      out.push({ pmMarket, label: lbl, pubkey, strike, direction: parsed.direction ?? (strike ? "above" : null) });
+      out.push({
+        pmMarket,
+        label: lbl,
+        pubkey,
+        strike,
+        direction: parsed.direction ?? (strike ? "above" : null),
+        inclusive: parsed.inclusive,
+      });
     } catch {
       // skip invalid addresses written by a bot
     }

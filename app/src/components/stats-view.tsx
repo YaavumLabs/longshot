@@ -55,7 +55,7 @@ export function StatsView() {
 
       <p className="text-[13px] leading-relaxed text-faint">
         Bots (keeper, vault, ladder) are counted separately from human traders so their activity never inflates the
-        human numbers.{data?.updatedAt ? ` Updated ${data.updatedAt}.` : ""}
+        human numbers.{data?.updatedAt ? ` Updated ${fmtUtc(data.updatedAt)}.` : ""}
       </p>
     </div>
   );
@@ -68,4 +68,13 @@ function Split({ label, value, dp }: { label: string; value: number | undefined;
       <div className="num mt-1 text-base text-ink">{value !== undefined ? fmtNum(value, dp) : "—"}</div>
     </div>
   );
+}
+
+/** "2026-12-08T03:36:51Z" as "Dec 8, 03:36 UTC"; anything unparseable is shown as given. */
+function fmtUtc(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  return `${date}, ${time} UTC`;
 }
