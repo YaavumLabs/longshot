@@ -6,8 +6,8 @@ import { usePolling } from "@/hooks/use-polling";
 import { closePosition, fetchPositions, settlePosition, type PerpMarket, type Position } from "@/lib/longshot/client";
 import { markPosition, minUsdcOutForClose } from "@/lib/longshot/math";
 import NumberFlow from "@number-flow/react";
-import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtUsdc } from "@/lib/format";
-import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
+import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtUsdc, isSlippage } from "@/lib/format";
+import { fetchMarkets, marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { Notice, Panel } from "./ui";
 import { useWallet } from "./wallet-provider";
 
@@ -19,9 +19,11 @@ interface Props {
   now: number | null;
   /** Bump to refetch (e.g. after opening a position). */
   nonce: number;
+  /** Ask the page to re-read the market now (a close just landed, or the price moved). */
+  onRefresh?: () => void;
 }
 
-export function PositionsList({ perp, mm, listingReason, market, now, nonce }: Props) {
+export function PositionsList({ perp, mm, listingReason, market, now, nonce, onRefresh }: Props) {
   const wallet = useWallet();
   const owner = wallet.publicKey;
   const ready = Boolean(perp && owner);
@@ -49,19 +51,29 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce }: P
     if (!wallet.provider || (kind === "close" && (!market || !now))) return;
     setBusy(pos.publicKey.toBase58());
     setMsg(null);
+    const provider = wallet.provider;
+    // Quote the sale from the market as it is now, not from the last 15 s poll: one trade can move a
+    // small market by more than the slippage tolerance.
+    const close = async () => {
+      const [fresh] = perp ? await fetchMarkets(wallet.readClient, [perp.pmMarket]).catch(() => [null]) : [null];
+      return closePosition({
+        provider,
+        position: pos,
+        minUsdcOut: minUsdcOutForClose(fresh ?? market!, pos, Math.floor(Date.now() / 1000)),
+      });
+    };
     try {
       const sig =
         kind === "close"
-          ? await closePosition({
-              provider: wallet.provider,
-              position: pos,
-              minUsdcOut: minUsdcOutForClose(market!, pos, now!),
-            })
-          : await settlePosition({ provider: wallet.provider, position: pos });
+          ? // If the price still moves while the transaction is on its way, quote and send once more.
+            await close().catch((e) => (isSlippage(e) ? close() : Promise.reject(e)))
+          : await settlePosition({ provider, position: pos });
       setMsg({ ok: true, text: kind === "close" ? "Position closed" : "Position settled", sig });
       wallet.refresh();
       refresh();
+      onRefresh?.();
     } catch (e) {
+      if (isSlippage(e)) onRefresh?.();
       setMsg({ ok: false, text: errorMessage(e) });
     } finally {
       setBusy(null);

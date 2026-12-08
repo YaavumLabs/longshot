@@ -23,8 +23,8 @@ import {
   type Side,
   type TicketQuote,
 } from "@/lib/longshot/math";
-import { RAW, errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtTimeLeft, fmtUsdc, toRawUsdc } from "@/lib/format";
-import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
+import { RAW, errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtTimeLeft, fmtUsdc, isSlippage, rawError, toRawUsdc } from "@/lib/format";
+import { fetchMarkets, marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { SOL_PER_TRADE } from "@/lib/gas";
 
 export interface TicketPrefill {
@@ -47,6 +47,8 @@ interface Props {
   /** Liquidation level of the current quote (for the chart). Pass a stable setter. */
   onLiquidationLevel?: (liqProb: number | null, side: Side) => void;
   onOpened?: () => void;
+  /** Ask the page to re-read the market now (the price moved, or a trade just landed). */
+  onRefresh?: () => void;
 }
 
 const QUICK = ["10", "25", "50", "100"];
@@ -55,6 +57,9 @@ const SIZE_LADDER = [1, 2, 5, 10, 25, 50, 100];
 const LEV_MARKS = [2, 3, 4, 5];
 const DEFAULT_COLLATERAL = 25;
 const DEFAULT_LEVERAGE = 3;
+
+/** The live quote is worse than the one on screen by more than the slippage tolerance. */
+class PriceMoved extends Error {}
 
 /** Raw mUSDC as a human amount, rounded down to cents. */
 const floorCents = (raw: number) => Math.floor(raw / 10_000) / 100;
@@ -65,7 +70,7 @@ function startingCollateral(maxCollateral: number | null): string {
   return String(SIZE_LADDER.filter((v) => v <= maxCollateral).pop() ?? DEFAULT_COLLATERAL);
 }
 
-export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unavailable, prefill, onLiquidationLevel, onOpened }: Props) {
+export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unavailable, prefill, onLiquidationLevel, onOpened, onRefresh }: Props) {
   const wallet = useWallet();
   const [side, setSide] = useState<Side>(prefill?.side ?? "long");
   // null = not chosen yet. The ticket then starts from a size and leverage this market can take.
@@ -167,24 +172,34 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
     setSubmitting(true);
     setResult(null);
     const provider = wallet.provider;
-    const open = (refreshTwap: boolean) =>
-      openPosition({
+    // The page reads the market every 15 s, and one trade can move a small market by more than the
+    // slippage tolerance. Quote again from the market as it is now. If the price has moved past what
+    // this ticket showed, stop and show the new numbers instead of sending a trade that would fail.
+    const open = async (refreshTwap: boolean) => {
+      const [fresh] = await fetchMarkets(wallet.readClient, [pmMarket]).catch(() => [null]);
+      const live = fresh ?? market;
+      const liveQuote = live
+        ? quoteTicket({ market: live, side, collateral: q.collateral, leverage: q.leverage, now: Math.floor(Date.now() / 1000), mm })
+        : q;
+      if (liveQuote.tokens < q.minTokensOut) throw new PriceMoved();
+      return openPosition({
         provider,
         pmMarket,
-        market: market ?? undefined,
+        market: live ?? undefined,
         side,
         collateral: q.collateral,
         leverageBps: q.leverageBps,
-        minTokensOut: q.minTokensOut,
+        minTokensOut: liveQuote.minTokensOut,
         refreshTwap,
       });
+    };
     try {
       // Refresh once the mark is old enough for update_twap to accept (twice its minimum interval, to
       // leave room for clock drift). If this clock and the chain's disagree, try the other way once.
       const minGap = snapshot?.config.params.twapMinIntervalSecs ?? 15;
       const refresh = markAge !== null && markAge >= minGap * 2;
       const r = await open(refresh).catch((e) => {
-        const msg = errorMessage(e);
+        const msg = rawError(e);
         if (refresh && /TwapTooSoon|updated too recently/i.test(msg)) return open(false);
         if (!refresh && /StaleFeed|feed is stale/i.test(msg)) return open(true);
         throw e;
@@ -192,8 +207,14 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
       setResult({ ok: true, msg: `Opened ${side} ${q.leverage}x`, sig: r.signature });
       wallet.refresh();
       onOpened?.();
+      onRefresh?.();
     } catch (e) {
-      setResult({ ok: false, msg: errorMessage(e) });
+      const moved = e instanceof PriceMoved || isSlippage(e);
+      if (moved) onRefresh?.();
+      setResult({
+        ok: false,
+        msg: e instanceof PriceMoved ? "The price moved since this quote. Check the new numbers and try again." : errorMessage(e),
+      });
     } finally {
       setSubmitting(false);
     }
