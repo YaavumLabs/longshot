@@ -132,6 +132,8 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
     if (!market) return "Loading market…";
     if (balance === null) return wallet.error ?? "Loading wallet balance…";
     if (!wallet.balances?.sol && balance === 0) {
+      if (wallet.gasPending) return "Getting test mUSDC and SOL from the team wallet…";
+      if (wallet.gas?.funded === false) return `This wallet has no test funds yet. ${wallet.gas.reason}`;
       return wallet.fund?.funded === false && wallet.fund.status === 429
         ? `The pm-AMM test faucet has hit its limit, so this wallet has no funds yet.${
             wallet.fund.retryAfterSecs ? ` Try again in ${fmtTimeLeft(wallet.fund.retryAfterSecs)}.` : ""
