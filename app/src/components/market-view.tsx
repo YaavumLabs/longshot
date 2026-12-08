@@ -36,7 +36,7 @@ function first(v: string | string[] | undefined): string | undefined {
   return Array.isArray(v) ? v[0] : v;
 }
 
-function parsePrefill(sp: SearchParams): TicketPrefill & { from?: string; payoff?: "cards" | "slider" } {
+function parsePrefill(sp: SearchParams): TicketPrefill & { from?: string } {
   const side = first(sp.side);
   const lev = Number(first(sp.leverage));
   const col = first(sp.collateral);
@@ -45,7 +45,6 @@ function parsePrefill(sp: SearchParams): TicketPrefill & { from?: string; payoff
     leverage: Number.isFinite(lev) && lev > 0 ? clampLeverage(lev) : undefined,
     collateral: col && Number(col) > 0 ? col : undefined,
     from: first(sp.from),
-    payoff: first(sp.payoff) === "slider" ? "slider" : "cards",
   };
 }
 
@@ -81,7 +80,7 @@ export function MarketView({ params, searchParams }: Props) {
   return <MarketScreen key={pm} pm={pm} pubkey={pubkey} prefill={prefill} />;
 }
 
-function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; prefill: TicketPrefill & { from?: string; payoff?: "cards" | "slider" } }) {
+function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; prefill: TicketPrefill & { from?: string } }) {
   const listed = findListedMarket(pm);
   const keys = useMemo(() => [pubkey], [pubkey]);
   const markets = useMarkets(keys);
@@ -216,7 +215,6 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
             fair={fair}
             unavailable={listingReason ?? markets.error ?? (notFound ? "No pm-AMM market at this address." : null)}
             prefill={prefill}
-            payoff={prefill.payoff}
             onLiquidationLevel={onLiquidationLevel}
             onOpened={onOpened}
             onRefresh={onRefresh}

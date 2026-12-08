@@ -1,5 +1,4 @@
 "use client";
-import { fmtTimeLeft } from "@/lib/format";
 import { SOL_PER_TRADE } from "@/lib/gas";
 import { useWallet } from "./wallet-provider";
 
@@ -30,20 +29,22 @@ export function WalletSetup() {
   const hasSol = (w.balances?.sol ?? 0) >= SOL_PER_TRADE;
   if (hasUsdc && hasSol) return null;
 
-  const funds: Step = { title: "1,000 test mUSDC from the pm-AMM faucet", state: "waiting" };
+  // mUSDC comes from the pm-AMM faucet, or from the team wallet when the faucet is at its daily cap.
+  const faucetRefused = w.fund?.funded === false;
+  const funds: Step = { title: "Test mUSDC to trade with", state: "waiting" };
   if (hasUsdc) funds.state = "done";
   else if (w.status === "funding") funds.state = "active";
-  else if (w.fund?.funded === false) {
+  else if (w.gasPending || (faucetRefused && !w.gas)) {
+    funds.state = "active";
+    if (faucetRefused) funds.note = "The pm-AMM faucet is at its daily limit, so the team wallet sends a smaller amount instead.";
+  } else if (w.gas?.funded === false) {
     funds.state = "failed";
-    funds.note =
-      w.fund.status === 429
-        ? `The faucet has hit its limit.${w.fund.retryAfterSecs ? ` Try again in ${fmtTimeLeft(w.fund.retryAfterSecs)}.` : ""}`
-        : w.fund.reason;
-  } else funds.note = "Open the wallet menu and choose Get test funds.";
+    funds.note = w.gas.reason;
+  }
 
   const fees: Step = { title: "Devnet SOL for transaction fees", state: "waiting" };
   if (hasSol) fees.state = "done";
-  else if (hasUsdc && w.gasPending) fees.state = "active";
+  else if (w.gasPending) fees.state = "active";
   else if (hasUsdc && w.gas?.funded === false) {
     fees.state = "failed";
     fees.note = w.gas.reason;

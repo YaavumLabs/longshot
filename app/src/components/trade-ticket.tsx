@@ -47,8 +47,6 @@ interface Props {
   fair?: number | null;
   unavailable: string | null;
   prefill?: TicketPrefill;
-  /** How the "what if the odds move" part is shown. */
-  payoff?: "cards" | "slider";
   /** Liquidation level of the current quote (for the chart). Pass a stable setter. */
   onLiquidationLevel?: (liqProb: number | null, side: Side) => void;
   onOpened?: () => void;
@@ -75,13 +73,13 @@ function startingCollateral(maxCollateral: number | null): string {
   return String(SIZE_LADDER.filter((v) => v <= maxCollateral).pop() ?? DEFAULT_COLLATERAL);
 }
 
-export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unavailable, prefill, payoff = "cards", onLiquidationLevel, onOpened, onRefresh }: Props) {
+export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unavailable, prefill, onLiquidationLevel, onOpened, onRefresh }: Props) {
   const wallet = useWallet();
   const [side, setSide] = useState<Side>(prefill?.side ?? "long");
   // null = not chosen yet. The ticket then starts from a size and leverage this market can take.
   const [collateralInput, setCollateralInput] = useState<string | null>(prefill?.collateral ?? null);
   const [leverageInput, setLeverageInput] = useState<number | null>(prefill?.leverage ? clampLeverage(prefill.leverage) : null);
-  // The odds the "what if" part is worked out at; null = ten points in the position's favour.
+  // The YES odds the "if YES moves to" slider stands at; until it is moved, ten points in the position's favour.
   const [whatIfInput, setWhatIfInput] = useState<{ side: Side; odds: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string } | null>(null);
@@ -394,39 +392,42 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
           </Notice>
         )}
 
-        {/* What the leverage does on a move in the odds, next to 1x */}
+        {/* What the leverage does when the odds move, next to the same collateral at 1x */}
         {q && move && whatIf !== null && (
           <div className="space-y-2.5">
-            {payoff === "slider" ? (
-              <div>
-                <div className="mb-2 flex items-baseline justify-between">
-                  <label htmlFor="what-if" className="label">
-                    If YES moves to
-                  </label>
-                  <span className="num text-[26px] leading-none font-medium tracking-tight text-ink">{fmtPct(whatIf, 0)}</span>
-                </div>
-                <input
-                  id="what-if"
-                  type="range"
-                  className="ls-range mt-2"
-                  min={1}
-                  max={99}
-                  step={1}
-                  value={Math.round(whatIf * 100)}
-                  onChange={(e) => setWhatIfInput({ side, odds: Number(e.target.value) / 100 })}
-                  style={{ "--tone": "var(--color-ink)", "--fill": `${whatIf * 100}%` } as CSSProperties}
-                />
+            <div>
+              <div className="mb-2 flex items-baseline justify-between">
+                <label htmlFor="what-if" className="label">
+                  If YES moves to
+                </label>
+                <span className="num text-[26px] leading-none font-medium tracking-tight text-ink">{fmtPct(whatIf, 0)}</span>
               </div>
-            ) : null}
+              <input
+                id="what-if"
+                type="range"
+                className="ls-range mt-2"
+                min={1}
+                max={99}
+                step={1}
+                value={Math.round(whatIf * 100)}
+                onChange={(e) => setWhatIfInput({ side, odds: Number(e.target.value) / 100 })}
+                style={{ "--tone": "var(--color-ink)", "--fill": `${whatIf * 100}%` } as CSSProperties}
+              />
+              <div className="num mt-2 flex justify-between text-[13px] text-faint">
+                <span>1%</span>
+                <span>YES is at {fmtPct(q.yesPrice, 0)} now</span>
+                <span>99%</span>
+              </div>
+            </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="rounded-[16px] bg-white/[0.06] px-4 py-3">
-                <div className="label">
-                  {payoff === "slider" ? `${q.leverage}x` : `${q.leverage}x if YES ${long ? "rises" : "falls"} to ${fmtPct(whatIf, 0)}`}
-                </div>
+                <div className="label">{q.leverage}x</div>
                 <div className={`num mt-1 text-lg font-medium ${move.leveraged >= 0 ? "text-long" : "text-short"}`}>
-                  {move.liquidated ? "Liquidated" : `≈ ${fmtSignedUsdc(move.leveraged)}`}
+                  {move.liquidated ? fmtSignedUsdc(move.leveraged) : `≈ ${fmtSignedUsdc(move.leveraged)}`}
                 </div>
-                <div className="num text-[13px] text-faint">{band?.repaying ? "Close-only now" : `Liquidated at YES ${fmtPct(q.liqProb)}`}</div>
+                <div className={`num text-[13px] ${move.liquidated ? "text-short" : "text-faint"}`}>
+                  {band?.repaying ? "Close-only now" : `Liquidated at YES ${fmtPct(q.liqProb)}`}
+                </div>
               </div>
               <div className="rounded-[16px] bg-white/[0.03] px-4 py-3">
                 <div className="label">1x, buying {token}</div>
