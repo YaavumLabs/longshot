@@ -9,7 +9,7 @@ from the pm-AMM resolution.
 
 **Live app (Solana devnet, play money): https://longshot-odds.vercel.app**
 
-**Demo video (1:50): https://youtu.be/3_R3tBdadIQ**
+**Demo video (1:39): https://youtu.be/zEYqzYEtou8**
 
 Try it in a minute, with nothing to install:
 
