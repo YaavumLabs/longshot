@@ -63,6 +63,29 @@ earlier, so technically these are dated futures on the odds, with a perp-style t
 - **Every Longshot trade is a pm-AMM trade.** A 5x position puts 5x its collateral through the
   pm-AMM on open and again on close: volume and fees on the pm-AMM, not on a side venue.
 
+## How it compares
+
+Four other entries in this hackathon also put leverage or perps next to prediction markets. This
+is what their READMEs say on Dec 8, 2026. We did not test their apps.
+
+| Project | What you trade | Price used for margin | Where the trade happens | Leverage and liquidation |
+|---|---|---|---|---|
+| **Longshot** | Long or short on the YES odds of a binary pm-AMM market | A TWAP the program computes on-chain from the pm-AMM market's own reserves. No oracle and no price keeper | PREDICT's pm-AMM program, by CPI: every open and close is a swap there, the position holds its YES or NO tokens, and settlement is its `claim_winnings` | 2-5x from a lending pool. Liquidation at the TWAP with a bounded fill, open interest capped to the pm-AMM pool value `V(P)`, loans repaid before resolution |
+| [Bands](https://github.com/udaysehgal/bands) | A range of SOL's next close, over the legs of a pm-AMM group market | None: a liquidation sells first and reverts if the position turns out to be healthy | PREDICT's pm-AMM program, by CPI from its own margin program. Its keeper settles from an on-chain Pyth update | Up to 3x on one or two ranges from a lending pool. Positions are wound down 10 minutes before the close |
+| [If Only](https://github.com/RohanGlitched/if-only) | Perps on SOL, BTC and ETH inside the YES or the NO "world" of an event | Pyth spot plus skew for the perps. Its own pm-AMM, of the same construction, prices the event | Its own program and vault. Twin markets on PREDICT's program are created and awaiting liquidity | Margin in conditional dollars. Liquidation on a 10-minute average of each world's premium |
+| [Swing](https://github.com/Nughair/swing-perps) | Perps on the YES odds of Polymarket markets | A keeper mirrors Polymarket's midpoint and signs each update | Its own program and LP pool, filled at the oracle price | Up to 5x, tapering to 1x before resolution. Margin on the worst-case loss |
+| [Mecha](https://github.com/danelerr/mecha) | Cover that pays if SOL touches a perp's liquidation price within a few hours | The Phoenix SOL mark, watched by its keeper | Each cover is a market on PREDICT's pm-AMM program and the cover is its YES token. No program of its own | No leverage |
+
+What is specific to Longshot: the mark comes from the pm-AMM's reserves on-chain, the open-interest
+cap follows the pm-AMM's own depth, and both the trade and the settlement go through PREDICT's
+program, so all of the volume and fees land on it.
+
+What the others do that Longshot does not: Bands prices where SOL closes and not only up or down.
+If Only pays the network fees for its users and has an Android app. Swing lists markets that are
+not on Solana and pays funding to LPs. Mecha's cover pays on a touch and reads the trader's
+Phoenix position, while Longshot's Shield pays only at expiry from a liquidation price typed by
+hand.
+
 ## Components
 
 | Path | What | Built in the hackathon |
@@ -219,7 +242,7 @@ file (559,592 bytes), so the two do not match byte for byte. The integration tes
 | App live at [longshot-odds.vercel.app](https://longshot-odds.vercel.app); from a fresh browser: burner, faucet, fee SOL, then open and close, long and short (table below) | Done |
 | End-to-end go/no-go (`bots/src/e2e.cjs`): 5x long → price pushed down → keeper liquidates | GO |
 | Ladder rungs resolved on schedule by the Phoenix rule and markets settled by the keeper | Done |
-| Loans repaid in the last band: a long and short pair held to resolution only pays fees (LiteSVM, on the devnet binary) | Done |
+| Loans repaid in the last band: a long and short pair held to resolution only pays fees (LiteSVM, on the devnet binary). The parameter is set on devnet ([transaction](https://solscan.io/tx/sFDFCCAsHgQkYDrisZNGFCPAL3sXsfueLiwuVJTMWo5iaW29BM3iYA55DPggtBL9HZZZgST9L32fs8t7ta7LyVL?cluster=devnet)); the keeper's repayment has not run on devnet yet | Done |
 | Keeper, resolver, fair-value vault and stats publisher running under `ops.cjs` | Running |
 
 Devnet transactions (compute units from the confirmed transactions; the limit is 1.4M per tx):
@@ -258,6 +281,12 @@ Live numbers: [longshot-odds.vercel.app/stats](https://longshot-odds.vercel.app/
 [`stats.json`](https://raw.githubusercontent.com/YaavumLabs/longshot/stats/stats.json) on the `stats`
 branch, which the bots update from the program's events. The large numbers count positions from
 wallets outside the team. Team tests and the vault bot are listed below them and never added in.
+
+To check the numbers on-chain: every Longshot trade reaches the pm-AMM as a swap signed by the
+program's authority address,
+[`639bFN5eZNp68or4WduKhXebdwpNxe5tBNuhmpZjKjdw`](https://solscan.io/account/639bFN5eZNp68or4WduKhXebdwpNxe5tBNuhmpZjKjdw?cluster=devnet),
+so on the pm-AMM side all Longshot volume shows under that one address. The traders are the
+signers of those transactions, which is what `bots/src/stats.cjs` counts from the program's events.
 
 ![The stats page on Dec 8, 05:26 UTC: 0 traders outside the team; team tests 5 wallets, 17 trades and 52 mUSDC; vault bot 74 swaps and 370 mUSDC.](docs/img/stats.png)
 
