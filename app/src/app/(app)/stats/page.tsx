@@ -9,7 +9,7 @@ export default function StatsPage() {
       <div className="enter max-w-3xl pb-2">
         <h1 className="ls-display text-[38px] sm:text-[54px]">Volume through the pm-AMM</h1>
         <p className="mt-4 text-[17px] leading-relaxed text-dim">
-          Every Longshot position is a pm-AMM swap on open and again on close. Human traders and our bots are counted apart.
+          Every Longshot position is a pm-AMM swap on open and again on close. Traders, our own tests and our bot are counted apart.
         </p>
       </div>
       <StatsView />
