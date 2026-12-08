@@ -26,6 +26,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
             </span>
           </div>
         </footer>
+        {/* Fixed pieces that must sit outside the cards (a card's backdrop filter traps fixed children). */}
+        <div id="app-overlays" />
       </WalletProvider>
     </div>
   );

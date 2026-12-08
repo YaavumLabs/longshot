@@ -8,6 +8,7 @@ import { usePhoenix } from "@/hooks/use-phoenix";
 import { fairProbability } from "@/lib/fair";
 import { fmtTimeLeft } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
+import { MyPositions } from "./my-positions";
 import { Probability } from "./probability";
 import { GapChip, LiveBadge, OddsBar, Segmented, Tick } from "./ui";
 
@@ -113,6 +114,8 @@ export function MarketList() {
           text
         />
       </div>
+
+      <MyPositions markets={data} perps={listings.data} now={now} />
 
       <div className="enter-3 flex flex-wrap items-center justify-between gap-3">
         <Segmented label="Filter by time to expiry" size="sm" value={filter} onChange={setFilter} options={FILTERS.map((f) => ({ value: f, label: f }))} />
