@@ -90,6 +90,7 @@ export function PositionsList({ perp, mm, repayFrom, listingReason, market, now,
   const open = positions.data?.filter((p) => !gone.includes(p.publicKey.toBase58())) ?? [];
 
   return (
+    <div id="positions" className="scroll-mt-28">
     <Panel title="Your positions" right={ready ? <span className="text-[13px] text-faint">Refreshes every 30 s</span> : null}>
       {listingReason || !owner ? (
         <Empty>{listingReason ?? wallet.error ?? "Connecting burner wallet…"}</Empty>
@@ -110,67 +111,103 @@ export function PositionsList({ perp, mm, repayFrom, listingReason, market, now,
             const up = mk ? mk.pnl >= 0 : true;
             const hasLoan = pos.debt > 0;
             const repaying = hasLoan && tradable && repayFrom != null && now !== null && now >= repayFrom;
+            const token = pos.side === "long" ? "YES" : "NO";
             return (
-              <li key={id} className="grid gap-4 px-5 py-5 sm:grid-cols-[1fr_auto] sm:items-center">
-                <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
-                  <Cell label="Side">
-                    <span className={pos.side === "long" ? "text-long" : "text-short"}>
-                      {pos.side === "long" ? "Long" : "Short"} {lev.toFixed(1)}x
-                    </span>
-                  </Cell>
-                  <Cell label="Collateral">{fmtUsdc(pos.collateral)}</Cell>
-                  <Cell label={`Entry → now (${pos.side === "long" ? "YES" : "NO"})`}>
-                    {fmtPrice(pos.entryPrice)} → {mk ? fmtPrice(mk.sideSpot) : "—"}
-                  </Cell>
+              <li key={id} className="px-5 py-5">
+                <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-4">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+                      <span className={`text-[17px] font-semibold ${pos.side === "long" ? "text-long" : "text-short"}`}>
+                        {pos.side === "long" ? "Long" : "Short"} {lev.toFixed(1)}x
+                      </span>
+                      <span className="num text-[13px] text-dim">{fmtUsdc(pos.collateral)} mUSDC collateral</span>
+                    </div>
+                    <div className="num mt-1 text-[13px] text-faint">
+                      {token} {fmtPrice(pos.entryPrice)} at entry, {mk ? fmtPrice(mk.sideSpot) : "—"} now
+                    </div>
+                  </div>
+                  <div className="flex w-full items-center justify-between gap-4 sm:w-auto sm:justify-end">
+                    <div className="sm:text-right">
+                      <div className="text-[13px] text-faint">{mk?.closeOut != null ? "PnL if closed now" : "Marked PnL"}</div>
+                      <div className={`num text-[22px] leading-7 font-medium tracking-tight ${up ? "text-long" : "text-short"}`}>
+                        {mk ? (
+                          <NumberFlow value={mk.pnl / 1_000_000} locales="en-US" format={{ minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }} />
+                        ) : (
+                          "—"
+                        )}
+                      </div>
+                      <div className={`num text-[13px] ${up ? "text-long" : "text-short"}`}>{mk ? fmtSignedPct(mk.pnlPct) : ""}</div>
+                    </div>
+                    {tradable ? (
+                      <button
+                        type="button"
+                        disabled={busy !== null || !wallet.provider}
+                        onClick={() => act(pos, "close")}
+                        className="btn h-10 rounded-full bg-white/[0.07] px-5 text-sm font-semibold text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] hover:bg-ink hover:text-bg disabled:opacity-50"
+                      >
+                        {busy === id ? "Closing…" : "Close"}
+                      </button>
+                    ) : perp?.status === 1 ? (
+                      <button
+                        type="button"
+                        disabled={busy !== null || !wallet.provider}
+                        onClick={() => act(pos, "settle")}
+                        className="btn h-10 rounded-full bg-accent px-5 text-sm font-semibold text-bg hover:brightness-110 disabled:opacity-50"
+                      >
+                        {busy === id ? "Settling…" : "Settle"}
+                      </button>
+                    ) : (
+                      <span className="text-[13px] text-faint">{state ? "Awaiting settlement" : "Market data unavailable"}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
                   <Cell label="Liquidation (YES)">
-                    {!hasLoan ? "None" : repaying ? "Loan being repaid" : <span className={mk?.liquidatable ? "text-short" : ""}>{mk ? fmtPct(mk.liqProb) : "—"}</span>}
+                    {!hasLoan ? (
+                      "None"
+                    ) : repaying ? (
+                      "Loan being repaid"
+                    ) : mk ? (
+                      <>
+                        <span className={mk.liquidatable ? "text-short" : ""}>{fmtPct(mk.liqProb)}</span>
+                        <span className="block text-[13px] text-faint">{(Math.abs(mk.yesPrice - mk.liqProb) * 100).toFixed(1)} pts away</span>
+                      </>
+                    ) : (
+                      "—"
+                    )}
                   </Cell>
-                  <Cell label={mk?.closeOut != null ? "PnL (if closed now)" : "Marked PnL"}>
-                    <span className={up ? "text-long" : "text-short"}>
-                      {mk ? <><NumberFlow value={mk.pnl / 1_000_000} locales="en-US" format={{ minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }} /> ({fmtSignedPct(mk.pnlPct)})</> : "—"}
+                  <Cell label="Health (TWAP)">
+                    {mk
+                      ? state?.expired || state?.resolved
+                        ? "Ended"
+                        : !hasLoan
+                          ? "No loan"
+                          : repaying
+                            ? "Repaying loan"
+                            : mk.liquidatable
+                              ? "Below maintenance"
+                              : "Meets maintenance"
+                      : "—"}
+                  </Cell>
+                  <Cell label="Loan">{hasLoan ? `${fmtUsdc(pos.debt)} mUSDC` : "None"}</Cell>
+                  <Cell label={`${token} tokens`}>{fmtUsdc(pos.tokens)}</Cell>
+                </div>
+
+                <p className="mt-3 text-[13px] leading-snug text-faint">
+                  {repaying ? (
+                    <span className="text-dim">
+                      This market is near its end, so this position&apos;s loan is being repaid by selling part of it. What is left stays yours.{" "}
                     </span>
-                  </Cell>
-                  <Cell label="Health (TWAP)">{mk ? (state?.expired || state?.resolved ? "Ended" : !hasLoan ? "No loan" : repaying ? "Repaying loan" : mk.liquidatable ? "Below maintenance" : "Meets maintenance") : "—"}</Cell>
-                  <Cell label="Tokens">{fmtUsdc(pos.tokens)}</Cell>
-                  <Cell label="Debt">{fmtUsdc(pos.debt)}</Cell>
-                  <Cell label="Account">
-                    <a className="link hover:text-ink" href={solscanAccountUrl(id, "devnet")} target="_blank" rel="noreferrer">
-                      {id.slice(0, 4)}…{id.slice(-4)}
-                    </a>
-                  </Cell>
-                </div>
-                <div className="flex gap-2">
-                  {tradable ? (
-                    <button
-                      type="button"
-                      disabled={busy !== null || !wallet.provider}
-                      onClick={() => act(pos, "close")}
-                      className="btn h-10 rounded-full bg-white/[0.07] px-5 text-sm font-semibold text-ink shadow-[inset_0_0_0_1px_rgba(255,255,255,0.1)] hover:bg-ink hover:text-bg disabled:opacity-50"
-                    >
-                      {busy === id ? "Closing…" : "Close"}
-                    </button>
-                  ) : perp?.status === 1 ? (
-                    <button
-                      type="button"
-                      disabled={busy !== null || !wallet.provider}
-                      onClick={() => act(pos, "settle")}
-                      className="btn h-10 rounded-full bg-accent px-5 text-sm font-semibold text-bg hover:brightness-110 disabled:opacity-50"
-                    >
-                      {busy === id ? "Settling…" : "Settle"}
-                    </button>
-                  ) : <span className="text-[13px] text-faint">{state ? "Awaiting settlement" : "Market data unavailable"}</span>}
-                </div>
-                {repaying ? (
-                  <p className="text-[13px] leading-snug text-dim sm:col-span-2">
-                    This market is near its end, so this position&apos;s {fmtUsdc(pos.debt)} mUSDC loan is being repaid by selling part of it. What is left stays yours.
-                  </p>
-                ) : mk?.liquidatable ? (
-                  <p className="text-[13px] text-short sm:col-span-2">Below maintenance: a keeper can liquidate this position.</p>
-                ) : hasLoan && tradable && repayFrom != null ? (
-                  <p className="text-[13px] leading-snug text-faint sm:col-span-2">
-                    From {fmtUtcDateTime(repayFrom)} this position&apos;s loan is repaid by selling part of it.
-                  </p>
-                ) : null}
+                  ) : mk?.liquidatable ? (
+                    <span className="text-short">Below maintenance: a keeper can liquidate this position. </span>
+                  ) : hasLoan && tradable && repayFrom != null ? (
+                    <>From {fmtUtcDateTime(repayFrom)} this position&apos;s loan is repaid by selling part of it. </>
+                  ) : null}
+                  <a className="link whitespace-nowrap hover:text-ink" href={solscanAccountUrl(id, "devnet")} target="_blank" rel="noreferrer">
+                    Position account {id.slice(0, 4)}…{id.slice(-4)}
+                  </a>
+                </p>
               </li>
             );
           })}
@@ -192,6 +229,7 @@ export function PositionsList({ perp, mm, repayFrom, listingReason, market, now,
         </div>
       )}
     </Panel>
+    </div>
   );
 }
 
@@ -199,7 +237,7 @@ function Cell({ label, children }: { label: string; children: React.ReactNode })
   return (
     <div className="min-w-0">
       <div className="text-[13px] text-faint">{label}</div>
-      <div className="num truncate text-sm text-ink">{children}</div>
+      <div className="num text-sm text-ink">{children}</div>
     </div>
   );
 }

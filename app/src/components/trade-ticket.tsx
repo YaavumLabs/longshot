@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { createPortal } from "react-dom";
 import type { PublicKey } from "@solana/web3.js";
 import NumberFlow from "@number-flow/react";
 import { solscanTxUrl, type MarketAccount } from "@pm-amm/sdk";
@@ -61,6 +62,17 @@ const LEV_MARKS = [2, 3, 4, 5];
 const DEFAULT_COLLATERAL = 25;
 const DEFAULT_LEVERAGE = 3;
 
+/** What the last successful open bought, for the confirmation under the button. */
+interface Opened {
+  side: Side;
+  leverage: number;
+  /** Raw 6-dp amounts. */
+  collateral: number;
+  tokens: number;
+  /** Liquidation level as a YES probability. */
+  liqProb: number;
+}
+
 /** The live quote is worse than the one on screen by more than the slippage tolerance. */
 class PriceMoved extends Error {}
 
@@ -82,7 +94,19 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
   // The YES odds the "if YES moves to" slider stands at; until it is moved, ten points in the position's favour.
   const [whatIfInput, setWhatIfInput] = useState<{ side: Side; odds: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string; opened?: Opened } | null>(null);
+  // On a phone the button sits far down the ticket. While it is still below the screen, a copy of it
+  // stays above the bottom bar. Once the reader has scrolled to it or past it, the copy goes away,
+  // so it never covers the positions and the chart further down.
+  const ctaRef = useRef<HTMLButtonElement>(null);
+  const [ctaBelow, setCtaBelow] = useState(false);
+  useEffect(() => {
+    const el = ctaRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => setCtaBelow(!entry.isIntersecting && entry.boundingClientRect.top > 0), { threshold: 0.6 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const state = market && now ? marketState(market, now) : null;
   const closed = state ? state.resolved || state.expired : false;
@@ -211,7 +235,12 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
         if (!refresh && /StaleFeed|feed is stale/i.test(msg)) return open(true);
         throw e;
       });
-      setResult({ ok: true, msg: `Opened ${side} ${q.leverage}x`, sig: r.signature });
+      setResult({
+        ok: true,
+        msg: `Opened ${side} ${q.leverage}x`,
+        sig: r.signature,
+        opened: { side, leverage: q.leverage, collateral: q.collateral, tokens: q.tokens, liqProb: q.liqProb },
+      });
       wallet.refresh();
       onOpened?.();
       onRefresh?.();
@@ -229,6 +258,8 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
 
   const long = side === "long";
   const token = long ? "YES" : "NO";
+  // The copy is not rendered on the server or on the first client render (ctaBelow starts false), so this lookup is safe here.
+  const overlays = typeof document !== "undefined" ? document.getElementById("app-overlays") : null;
   const whatIf = q ? (whatIfInput?.side === side ? whatIfInput.odds : favourableOdds(q.yesPrice, side)) : null;
   const move = q && whatIf !== null ? pnlAtOdds(q, whatIf) : null;
   const ifWins = q ? (
@@ -358,6 +389,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
 
         <div>
           <button
+            ref={ctaRef}
             type="button"
             disabled={Boolean(blocker) || submitting}
             onClick={submit}
@@ -378,7 +410,34 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
           )}
         </div>
 
-        {result && (
+        {result?.ok && result.opened ? (
+          <div className="rounded-[16px] bg-white/[0.06] px-4 py-4" role="status">
+            <div className="flex items-center gap-2.5">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden="true" className={result.opened.side === "long" ? "text-long" : "text-short"}>
+                <path d="M3.5 9.5 7.5 13.5 14.5 5" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              <span className="text-[15px] font-semibold text-ink">Position opened</span>
+            </div>
+            <p className="num mt-2 text-[13px] leading-snug text-dim">
+              {result.opened.side === "long" ? "Long" : "Short"} {result.opened.leverage}x with {fmtUsdc(result.opened.collateral)} mUSDC: about{" "}
+              {fmtUsdc(result.opened.tokens)} {result.opened.side === "long" ? "YES" : "NO"} tokens, held by the program.
+            </p>
+            <p className="num mt-1 text-[13px] leading-snug text-faint">
+              Liquidated if YES {result.opened.side === "long" ? "falls to" : "rises to"} {fmtPct(result.opened.liqProb)}.
+              {band?.repayFrom != null && !band.repaying ? ` Its loan is repaid from ${fmtUtcDateTime(band.repayFrom)}.` : ""}
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              <a href="#positions" className="app-chip inline-flex items-center px-4">
+                See your position
+              </a>
+              {result.sig && (
+                <a href={solscanTxUrl(result.sig, "devnet")} target="_blank" rel="noreferrer" className="app-chip inline-flex items-center px-4">
+                  View transaction
+                </a>
+              )}
+            </div>
+          </div>
+        ) : result ? (
           <Notice tone={result.ok ? "dim" : "short"}>
             {result.msg}
             {result.sig && (
@@ -390,7 +449,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
               </>
             )}
           </Notice>
-        )}
+        ) : null}
 
         {/* What the leverage does when the odds move, next to the same collateral at 1x */}
         {q && move && whatIf !== null && (
@@ -488,6 +547,28 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
         )}
         <p className="text-[13px] text-faint">Slippage tolerance 1% on the pm-AMM swap. Fee rate {PM_AMM_FEE_RATE * 100}% per side.</p>
       </div>
+
+      {/* Rendered outside the card: the card's backdrop filter would pin a fixed child to the card, not the screen. */}
+      {ctaBelow && q && !closed && overlays && createPortal(
+        <div className="fixed inset-x-3 bottom-[76px] z-30 md:bottom-4 lg:hidden">
+          <button
+            type="button"
+            disabled={Boolean(blocker) || submitting}
+            onClick={submit}
+            className={`app-cta text-bg shadow-2xl shadow-black/60 ${long ? "bg-long" : "bg-short"}`}
+          >
+            {submitting ? (
+              "Opening…"
+            ) : (
+              <>
+                {long ? "Long" : "Short"} {q.leverage}x · {fmtUsdc(q.collateral)} mUSDC
+                <Arrow />
+              </>
+            )}
+          </button>
+        </div>,
+        overlays,
+      )}
     </section>
   );
 }
