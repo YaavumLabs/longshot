@@ -34,8 +34,9 @@ export function WalletProvider({ children }: { children: ReactNode }) {
   );
   const provider = useMemo(() => (client ? client.requireProvider() : null), [client]);
 
-  // The pm-AMM faucet sends mUSDC but devnet SOL only during events, so fee SOL comes from the
-  // team drip. Ask once the wallet holds mUSDC and is short of SOL.
+  // The pm-AMM faucet sends mUSDC but devnet SOL only during events, and it has a daily cap for all
+  // of its users. So fee SOL comes from the team drip, and so does a little mUSDC when the wallet
+  // still has none. Ask once the wallet has been read (and the faucet has answered) and is short of SOL.
   const [gasAnswer, setGasAnswer] = useState<{ address: string; result: GasResult } | null>(null);
   const [gasPending, setGasPending] = useState(false);
   const inFlight = useRef(false);
@@ -57,7 +58,7 @@ export function WalletProvider({ children }: { children: ReactNode }) {
       try {
         const result = await requestGas(address);
         setGasAnswer({ address, result });
-        if (result.funded && result.sol > 0) await refresh();
+        if (result.funded && (result.sol > 0 || result.usdc > 0)) await refresh();
       } finally {
         inFlight.current = false;
         setGasPending(false);
@@ -66,10 +67,11 @@ export function WalletProvider({ children }: { children: ReactNode }) {
     [address, refresh],
   );
 
-  const needsGas = status === "ready" && !!balances && balances.usdc > 0 && balances.sol < GAS_TOP_UP_BELOW;
+  const needsGas = status === "ready" && !!balances && balances.sol < GAS_TOP_UP_BELOW;
   useEffect(() => {
     if (!needsGas) return;
-    // Deferred, so a balance that flickers during a refresh does not fire a request.
+    // Deferred, so a balance that flickers during a refresh does not fire a request, and a new
+    // wallet's faucet request (status "funding") gets to go first.
     const timer = setTimeout(() => void askGas(true), 400);
     return () => clearTimeout(timer);
   }, [needsGas, askGas]);

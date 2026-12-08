@@ -12,7 +12,7 @@ from the pm-AMM resolution.
 Try it in a minute, with nothing to install:
 
 1. Open [longshot-odds.vercel.app/try](https://longshot-odds.vercel.app/try). The app makes a wallet
-   in your browser and funds it with 1,000 mUSDC and a little SOL for fees.
+   in your browser and funds it with test mUSDC and a little SOL for fees.
 2. You land on the ticket of a market that is open now. To pick another, for example a "SOL > $K"
    rung on the next ladder, use the Markets page.
 3. Choose long or short and the leverage. The ticket shows the position size, the fees and the
@@ -154,11 +154,13 @@ expiry**; it does not pay if SOL only touches K and recovers.
   transaction lands, the pm-AMM rejects the swap and the trade has to be sent again.
 - **The burner wallet is for devnet only.** Its key sits unencrypted in the browser's storage.
   Clearing site data loses it; the wallet menu can export it first.
-- **Fee SOL comes from a team wallet.** The pm-AMM faucet gives a new burner 1,000 mUSDC but sends
-  devnet SOL only during events, and the public devnet airdrop is closed. The app's `/api/gas`
-  route sends 0.02 devnet SOL from a team wallet to a burner that holds mUSDC and is short of SOL,
-  rate-limited per wallet and per IP. The limits are kept in memory per server instance, so they
-  reset on a redeploy. When that wallet is empty, new users cannot trade.
+- **Test funds can come from a team wallet.** The pm-AMM faucet gives a new burner 1,000 mUSDC but
+  sends devnet SOL only during events, and the public devnet airdrop is closed. The faucet also
+  has a daily cap for everyone who uses it. The app's `/api/gas` route sends 0.02 devnet SOL from
+  a team wallet to a burner that is short of SOL, and 50 mUSDC with it when the faucet has refused
+  and the burner holds none. It is rate-limited per wallet and per IP; the limits are kept in
+  memory per server instance, so they reset on a redeploy. The team wallet's stock of both is
+  finite. When it is empty and the faucet is at its cap, new users cannot trade.
 - **Devnet only, mock USDC (mUSDC).** The pm-AMM program has the same address on mainnet; this
   project never uses mainnet.
 - **Leveraged event contracts raise regulatory questions** that would need answers before any
@@ -275,6 +277,9 @@ What the live run showed:
   the live market at the click.
 - The pm-AMM faucet gave new wallets mUSDC but no SOL, so no new user could sign a trade until the
   app got its own fee-SOL drip.
+- On Dec 8 the faucet reached its daily cap at about 05:50 UTC, after a burst of claims, and
+  answered "try again in 8 h" for the rest of the day. No new wallet got mUSDC, in any app that
+  uses it. The app now falls back to a team wallet for a first 50 mUSDC.
 - The bots run on one machine against the public devnet RPC, which rate-limits (HTTP 429);
   every call retries with backoff.
 - Team wallets (builder, keeper, vault) are reported apart from human traders on the stats page.

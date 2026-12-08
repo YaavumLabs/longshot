@@ -56,6 +56,9 @@ export function WalletChip() {
   const wantsGas = !!w.balances && w.balances.usdc >= LOW.usdc && w.balances.sol < GAS_TOP_UP_BELOW;
   const noFeeSol = !!w.balances && w.balances.usdc > 0 && w.balances.sol < SOL_PER_TRADE && !w.gasPending;
   const busy = w.status === "funding" || w.status === "loading" || w.gasPending;
+  const hasUsdc = !!w.balances && w.balances.usdc > 0;
+  // The faucet has already refused this wallet: ask the team drip, which sends mUSDC as well.
+  const faucetRefused = w.fund?.funded === false && !hasUsdc;
 
   if (!address) {
     return (
@@ -72,9 +75,9 @@ export function WalletChip() {
         className="btn flex h-10 cursor-pointer items-center gap-2.5 rounded-full bg-white/[0.06] px-4 text-sm shadow-[inset_0_0_0_1px_rgba(255,255,255,0.09)] hover:bg-white/[0.1] group-open:bg-white/[0.1]"
       >
         <span className="num whitespace-nowrap text-ink">{shortAddr(address)}</span>
-        {w.fund?.funded === false ? (
+        {faucetRefused && !w.gasPending ? (
           <span className="whitespace-nowrap text-[13px] text-accent">
-            {w.fund.status === 429 ? (
+            {w.fund?.funded === false && w.fund.status === 429 ? (
               <>
                 Faucet<span className="hidden sm:inline"> at its limit</span>
               </>
@@ -120,17 +123,21 @@ export function WalletChip() {
           <button
             type="button"
             disabled={busy}
-            onClick={() => (wantsGas ? w.requestGas() : w.requestFunds())}
+            onClick={() => (wantsGas || faucetRefused ? w.requestGas() : w.requestFunds())}
             className="app-cta bg-accent text-bg"
           >
             {busy && w.status !== "loading" ? "Funding…" : wantsGas ? "Get SOL for fees" : "Get test funds"}
           </button>
           <p role="status" className="min-h-5 text-[13px] text-dim">
             {w.gasPending
-              ? "Getting devnet SOL for fees…"
+              ? hasUsdc
+                ? "Getting devnet SOL for fees…"
+                : "Getting test mUSDC and SOL from the team wallet…"
               : w.gas?.funded === false
-                ? `No SOL for fees yet. ${w.gas.reason}${w.gas.retryAfterSecs ? ` Try again in ${fmtTimeLeft(w.gas.retryAfterSecs)}.` : ""}`
-                : w.gas?.funded && w.gas.sol > 0
+                ? `${hasUsdc ? "No SOL for fees yet." : "No test funds yet."} ${w.gas.reason}${w.gas.retryAfterSecs ? ` Try again in ${fmtTimeLeft(w.gas.retryAfterSecs)}.` : ""}`
+                : w.gas?.funded && w.gas.usdc > 0
+                  ? `Received ${w.gas.usdc} mUSDC${w.gas.sol > 0 ? ` and ${w.gas.sol} SOL` : ""} from the team wallet. The pm-AMM faucet is at its daily limit.`
+                  : w.gas?.funded && w.gas.sol > 0
                   ? `Received ${w.gas.sol} SOL for fees.`
                   : w.fund?.funded
                     ? `Received ${fmtNum(w.fund.usdc)} mUSDC from the pm-AMM faucet.`
