@@ -76,9 +76,10 @@ markets. This is what their READMEs say on Dec 8, 2026. We did not test their ap
 | [Swing](https://github.com/Nughair/swing-perps) | Perps on the YES odds of Polymarket markets | A keeper mirrors Polymarket's midpoint and signs each update | Its own program and LP pool, filled at the oracle price | Up to 5x, tapering to 1x before resolution. Margin on the worst-case loss |
 | [Mecha](https://github.com/danelerr/mecha) | Cover that pays if SOL touches a perp's liquidation price within a few hours | The Phoenix SOL mark, watched by its keeper | Each cover is a market on the PREDICT pm-AMM program and the cover is its YES token. No program of its own | No leverage |
 
-What is specific to Longshot: the mark comes from the pm-AMM's reserves on-chain, the open-interest
-cap follows the pm-AMM's own depth, and both the trade and the settlement go through the PREDICT
-program, so all of the volume and fees land on it.
+What is specific to Longshot: the mark is a TWAP computed on-chain from the pm-AMM's reserves, the
+open-interest cap follows the pm-AMM's own depth, and positions settle through the pm-AMM's
+`claim_winnings`. As with Bands and Mecha, every trade is a trade on the PREDICT program, so the
+volume and fees land there.
 
 What the others do that Longshot does not: Bands prices where SOL closes and not only up or down.
 If Only pays the network fees for its users and has an Android app. Swing lists markets that are
