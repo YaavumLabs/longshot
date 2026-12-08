@@ -40,7 +40,7 @@ function fmtExpiry(ts: number | null, fallback: string) {
 
 function strikeText(lm: ListedMarketParsed) {
   if (lm.strike === null) return lm.label.split(" · ")[0];
-  const op = lm.direction === "below" ? "<" : "≥";
+  const op = lm.direction === "below" ? (lm.inclusive ? "≤" : "<") : lm.inclusive ? "≥" : ">";
   const k = lm.strike >= 100 ? lm.strike.toFixed(0) : lm.strike.toFixed(2).replace(/\.?0+$/, "");
   return `SOL ${op} $${k}`;
 }

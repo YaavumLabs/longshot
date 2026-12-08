@@ -22,6 +22,7 @@ import {
 } from "@/lib/longshot/math";
 import { errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtTimeLeft, fmtUsdc, toRawUsdc } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
+import { SOL_PER_TRADE } from "@/lib/gas";
 
 export interface TicketPrefill {
   side?: Side;
@@ -95,7 +96,11 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
           }`
         : "This wallet has no test funds yet. Open the wallet menu and choose Get test funds.";
     }
-    if (!wallet.balances?.sol) return "Your wallet needs devnet SOL for transaction fees.";
+    if ((wallet.balances?.sol ?? 0) < SOL_PER_TRADE) {
+      if (wallet.gasPending) return "Getting devnet SOL for transaction fees…";
+      if (wallet.gas?.funded === false) return `This wallet needs devnet SOL for fees. ${wallet.gas.reason}`;
+      return "This wallet needs devnet SOL for fees. Open the wallet menu and choose Get SOL for fees.";
+    }
     if (collateralRaw <= 0) return "Enter collateral.";
     if (collateralRaw > balance * 1_000_000) return "Not enough mUSDC in your wallet.";
     if (quote.err) return quote.err;
