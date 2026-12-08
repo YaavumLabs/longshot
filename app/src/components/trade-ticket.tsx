@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import type { PublicKey } from "@solana/web3.js";
 import NumberFlow from "@number-flow/react";
 import { solscanTxUrl, type MarketAccount } from "@pm-amm/sdk";
@@ -14,13 +14,16 @@ import {
   MIN_LEVERAGE,
   PM_AMM_FEE_RATE,
   clampLeverage,
+  maxCollateralAt,
+  maxLeverageForSize,
   quoteTicket,
   riskBand,
   sidePrice,
+  sizeLimits,
   type Side,
   type TicketQuote,
 } from "@/lib/longshot/math";
-import { errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtTimeLeft, fmtUsdc, toRawUsdc } from "@/lib/format";
+import { RAW, errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtTimeLeft, fmtUsdc, toRawUsdc } from "@/lib/format";
 import { marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { SOL_PER_TRADE } from "@/lib/gas";
 
@@ -47,29 +50,64 @@ interface Props {
 }
 
 const QUICK = ["10", "25", "50", "100"];
+/** Collateral steps offered when a market is too small for the usual presets. */
+const SIZE_LADDER = [1, 2, 5, 10, 25, 50, 100];
 const LEV_MARKS = [2, 3, 4, 5];
+const DEFAULT_COLLATERAL = 25;
+const DEFAULT_LEVERAGE = 3;
+
+/** Raw mUSDC as a human amount, rounded down to cents. */
+const floorCents = (raw: number) => Math.floor(raw / 10_000) / 100;
+
+/** The usual starting collateral, or the largest step that fits a small market. */
+function startingCollateral(maxCollateral: number | null): string {
+  if (maxCollateral === null || maxCollateral >= DEFAULT_COLLATERAL) return String(DEFAULT_COLLATERAL);
+  return String(SIZE_LADDER.filter((v) => v <= maxCollateral).pop() ?? DEFAULT_COLLATERAL);
+}
 
 export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unavailable, prefill, onLiquidationLevel, onOpened }: Props) {
   const wallet = useWallet();
   const [side, setSide] = useState<Side>(prefill?.side ?? "long");
-  const [collateralStr, setCollateralStr] = useState(prefill?.collateral ?? "25");
-  const [leverage, setLeverage] = useState(clampLeverage(prefill?.leverage ?? 3));
+  // null = not chosen yet. The ticket then starts from a size and leverage this market can take.
+  const [collateralInput, setCollateralInput] = useState<string | null>(prefill?.collateral ?? null);
+  const [leverageInput, setLeverageInput] = useState<number | null>(prefill?.leverage ? clampLeverage(prefill.leverage) : null);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; msg: string; sig?: string } | null>(null);
 
-  const collateralRaw = toRawUsdc(collateralStr);
   const state = market && now ? marketState(market, now) : null;
   const closed = state ? state.resolved || state.expired : false;
+  const balance = wallet.balances?.usdc ?? null;
+
+  // Open interest is capped to the pm-AMM pool's depth, so a thinly seeded market takes only small
+  // positions. Work out what fits before choosing the starting size and leverage.
+  const minCollateral = snapshot ? Number(snapshot.config.params.minCollateral.toString()) : 0;
+  const limits =
+    snapshot && state && !closed
+      ? sizeLimits(state, snapshot.config.params, side === "long" ? snapshot.perp.longNotional : snapshot.perp.shortNotional)
+      : null;
+  /** Highest leverage at which the minimum collateral still fits this market. */
+  const sizeMaxLev = limits ? maxLeverageForSize(limits.maxNotional, minCollateral) : MAX_LEVERAGE;
+  const maxLev = Math.min(band?.maxLeverage ?? MAX_LEVERAGE, sizeMaxLev);
+  const leverage = leverageInput ?? clampLeverage(Math.min(DEFAULT_LEVERAGE, maxLev));
+  /** Largest collateral this market takes at the chosen leverage, in mUSDC. */
+  const maxCollateral = limits && snapshot ? floorCents(maxCollateralAt(limits.maxNotional, leverage, snapshot.liquidity)) : null;
+  const fits = maxCollateral !== null && maxCollateral * RAW >= minCollateral;
+  const small = maxCollateral !== null && maxCollateral < 100;
+  const presets = small ? SIZE_LADDER.filter((v) => v * RAW >= minCollateral && v <= maxCollateral).slice(-3).map(String) : QUICK;
+  const maxChip = small && fits ? String(balance ? Math.min(maxCollateral, Math.floor(balance * 100) / 100) : maxCollateral) : null;
+  const collateralStr = collateralInput ?? startingCollateral(maxCollateral);
+  const collateralRaw = toRawUsdc(collateralStr);
 
   const mm = band?.mm ?? MAINTENANCE_MARGIN;
-  const quote = useMemo((): { q: TicketQuote | null; err: string | null } => {
+  // Not memoized: `now` ticks every second, so the quote is recomputed on nearly every render anyway.
+  const quote = ((): { q: TicketQuote | null; err: string | null } => {
     if (!market || !now || collateralRaw <= 0) return { q: null, err: null };
     try {
       return { q: quoteTicket({ market, side, collateral: collateralRaw, leverage, now, mm }), err: null };
     } catch (e) {
       return { q: null, err: errorMessage(e) };
     }
-  }, [market, now, side, collateralRaw, leverage, mm]);
+  })();
   const q = quote.q;
 
   const liqProb = q && q.liqProb > 0 && q.liqProb < 1 ? Math.round(q.liqProb * 10_000) / 10_000 : null;
@@ -77,7 +115,6 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
     onLiquidationLevel?.(liqProb, side);
   }, [onLiquidationLevel, liqProb, side]);
 
-  const balance = wallet.balances?.usdc ?? null;
   const blocker: string | null = (() => {
     if (unavailable) return unavailable;
     if (!snapshot || !band || !now) return "Loading market risk settings…";
@@ -105,15 +142,17 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
     if (collateralRaw > balance * 1_000_000) return "Not enough mUSDC in your wallet.";
     if (quote.err) return quote.err;
     if (!q || !state) return "Waiting for a trade quote.";
-    const params = snapshot.config.params;
-    if (collateralRaw < Number(params.minCollateral.toString())) return "Collateral is below the market minimum.";
+    if (collateralRaw < minCollateral) return `The minimum collateral is ${fmtUsdc(minCollateral)} mUSDC.`;
+    if (limits) {
+      if (sizeMaxLev < MIN_LEVERAGE) return `This market has no room for a new ${side} position right now.`;
+      if (leverage > sizeMaxLev) {
+        return `This market is small. At ${leverage}x its largest position is below the ${fmtUsdc(minCollateral)} mUSDC minimum collateral. Use ${sizeMaxLev}x or lower.`;
+      }
+    }
     if (q.debt > snapshot.liquidity) return "The lending pool has insufficient mUSDC.";
-    const z = (state.y - state.x) / state.lEff;
-    const depth = Math.floor((state.lEff * Math.exp((-z * z) / 2)) / Math.sqrt(2 * Math.PI));
-    const sideCap = Math.floor((depth * params.oiCapBps) / 10_000);
-    const oi = side === "long" ? snapshot.perp.longNotional : snapshot.perp.shortNotional;
-    if (oi + q.notional > sideCap) return "This trade exceeds the market’s open interest limit.";
-    if (q.notional > Math.floor((sideCap * params.positionCapBps) / 10_000)) return "Reduce collateral to meet the position size limit.";
+    if (limits && q.notional > limits.maxNotional) {
+      return `This market takes up to ${fmtUsdc((maxCollateral ?? 0) * RAW)} mUSDC of collateral at ${leverage}x. Lower the collateral or the leverage.`;
+    }
     if (!q.tokens || q.liqSidePrice > sidePrice(snapshot.perp.twap, side)) return "The position would open below maintenance at the TWAP. Lower the leverage.";
     return null;
   })();
@@ -162,7 +201,6 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
 
   const long = side === "long";
   const token = long ? "YES" : "NO";
-  const maxLev = band?.maxLeverage ?? MAX_LEVERAGE;
   const fill = ((leverage - MIN_LEVERAGE) / (MAX_LEVERAGE - MIN_LEVERAGE)) * 100;
 
   return (
@@ -171,7 +209,9 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
         <h2 id="ticket-h" className="text-[15px] font-semibold">
           Open a position
         </h2>
-        <span className="text-[13px] text-faint">{band ? (band.maxLeverage ? `Up to ${band.maxLeverage}x now` : "Close-only") : `2–${MAX_LEVERAGE}x`}</span>
+        <span className="text-[13px] text-faint">
+          {band ? (band.maxLeverage ? (maxLev >= MIN_LEVERAGE ? `Up to ${maxLev}x now` : "At its size limit") : "Close-only") : `2–${MAX_LEVERAGE}x`}
+        </span>
       </div>
 
       <div className="space-y-6 p-5">
@@ -195,7 +235,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
             <button
               type="button"
               className="num text-[13px] text-faint transition-colors hover:text-ink"
-              onClick={() => balance !== null && setCollateralStr(String(Math.floor(balance * 100) / 100))}
+              onClick={() => balance !== null && setCollateralInput(String(Math.min(Math.floor(balance * 100) / 100, maxCollateral ?? Infinity)))}
             >
               Available {balance !== null ? fmtUsdc(balance * 1_000_000) : "—"}
             </button>
@@ -208,25 +248,36 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
               min="0"
               step="any"
               value={collateralStr}
-              onChange={(e) => setCollateralStr(e.target.value)}
+              onChange={(e) => setCollateralInput(e.target.value)}
               className="num w-full bg-transparent px-4 text-[26px] font-medium tracking-tight text-ink outline-none"
               placeholder="0.00"
             />
             <span className="app-pill mr-3 text-dim">mUSDC</span>
           </div>
           <div className="mt-2.5 grid grid-cols-4 gap-2">
-            {QUICK.map((v) => (
+            {presets.map((v) => (
               <button
                 key={v}
                 type="button"
                 aria-pressed={collateralStr === v}
-                onClick={() => setCollateralStr(v)}
+                onClick={() => setCollateralInput(v)}
                 className="app-chip num"
               >
                 {v}
               </button>
             ))}
+            {maxChip && (
+              <button type="button" aria-pressed={collateralStr === maxChip} onClick={() => setCollateralInput(maxChip)} className="app-chip">
+                Max
+              </button>
+            )}
           </div>
+          {small && fits && limits && (
+            <p className="mt-2.5 text-[13px] leading-snug text-faint">
+              Small market: positions up to <span className="num text-dim">{fmtUsdc(limits.maxNotional)}</span> mUSDC, so up to{" "}
+              <span className="num text-dim">{fmtUsdc(maxCollateral * RAW)}</span> collateral at {leverage}x.
+            </p>
+          )}
         </div>
 
         {/* Leverage */}
@@ -247,7 +298,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
             max={MAX_LEVERAGE}
             step={LEVERAGE_STEP}
             value={leverage}
-            onChange={(e) => setLeverage(clampLeverage(Number(e.target.value)))}
+            onChange={(e) => setLeverageInput(clampLeverage(Number(e.target.value)))}
             style={{ "--tone": `var(--color-${side})`, "--fill": `${fill}%` } as CSSProperties}
           />
           <div className="num mt-4 grid grid-cols-4 gap-2">
@@ -257,7 +308,7 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
                 type="button"
                 aria-pressed={l === leverage}
                 disabled={l > maxLev}
-                onClick={() => setLeverage(l)}
+                onClick={() => setLeverageInput(l)}
                 className="app-chip"
               >
                 {l}x
