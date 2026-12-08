@@ -12,6 +12,14 @@ export interface PollState<T> {
 }
 
 /**
+ * A failed read keeps the last good result on screen and retries after RETRY_MS, up to this many
+ * times in a row. The public devnet RPC answers 429 in bursts, and dropping the data on each one
+ * made pages fall back to their empty state. After that the error is reported and the data cleared.
+ */
+const KEEP_THROUGH_FAILURES = 3;
+const RETRY_MS = 5_000;
+
+/**
  * Run `fn` now and every `intervalMs` while the tab is visible. Pauses when
  * `document.visibilityState === "hidden"` and refetches on return if stale.
  * `key` restarts polling (e.g. a market address); `enabled=false` idles.
@@ -39,6 +47,9 @@ export function usePolling<T>(
     let timer: ReturnType<typeof setTimeout> | null = null;
     let inFlight = false;
     let last = 0;
+    // For this key: whether a good result is on screen, and how many reads have failed since.
+    let hasData = false;
+    let failures = 0;
 
     const schedule = (ms: number) => {
       if (timer) clearTimeout(timer);
@@ -49,23 +60,32 @@ export function usePolling<T>(
       if (cancelled || inFlight) return;
       if (typeof document !== "undefined" && document.visibilityState === "hidden") return; // resumes on visibilitychange
       inFlight = true;
+      let next = intervalMs;
       try {
         const result = await fnRef.current();
         if (cancelled) return;
         last = Date.now();
+        hasData = true;
+        failures = 0;
         setData(result);
         setError(null);
         setUpdatedAt(last);
       } catch (e) {
         if (cancelled) return;
-        setData(null);
-        setUpdatedAt(null);
-        setError(e instanceof Error ? e.message : String(e));
+        failures += 1;
+        if (hasData && failures <= KEEP_THROUGH_FAILURES) {
+          next = Math.min(intervalMs, RETRY_MS);
+        } else {
+          hasData = false;
+          setData(null);
+          setUpdatedAt(null);
+          setError(e instanceof Error ? e.message : String(e));
+        }
       } finally {
         inFlight = false;
         if (!cancelled) {
           setSettledKey(key);
-          schedule(intervalMs);
+          schedule(next);
         }
       }
     }

@@ -161,7 +161,17 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
             <Chip tone={state?.resolved ? "dim" : state?.expired ? "accent" : "long"}>
               {state ? (state.resolved ? `Resolved ${state.winner?.toUpperCase() ?? ""}` : state.expired ? "Expired" : "Trading") : "Loading"}
             </Chip>
-            <Chip tone={perp ? "accent" : "dim"}>{perp ? "Listed on Longshot" : status?.ready === false ? "Longshot not deployed" : "Not listed"}</Chip>
+            <Chip tone={perp ? "accent" : "dim"}>
+              {perp
+                ? "Listed on Longshot"
+                : status?.ready === false
+                  ? "Longshot not deployed"
+                  : !status || snapshot.loading
+                    ? "Checking listing…"
+                    : snapshot.error
+                      ? "Listing unavailable"
+                      : "Not listed"}
+            </Chip>
             <a href={solscanAccountUrl(pm, "devnet")} target="_blank" rel="noreferrer" className="num link text-faint hover:text-dim">
               {shortAddr(pm, 6)} on Solscan
             </a>

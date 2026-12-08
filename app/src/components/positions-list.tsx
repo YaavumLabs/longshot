@@ -45,6 +45,8 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce, onR
   }, [nonce, refresh]);
 
   const [busy, setBusy] = useState<string | null>(null);
+  // Positions closed or settled here. The RPC can still return them for a few seconds, so hide them at once.
+  const [gone, setGone] = useState<string[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string; sig?: string } | null>(null);
 
   async function act(pos: Position, kind: "close" | "settle") {
@@ -69,6 +71,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce, onR
             await close().catch((e) => (isSlippage(e) ? close() : Promise.reject(e)))
           : await settlePosition({ provider, position: pos });
       setMsg({ ok: true, text: kind === "close" ? "Position closed" : "Position settled", sig });
+      setGone((g) => [...g, pos.publicKey.toBase58()]);
       wallet.refresh();
       refresh();
       onRefresh?.();
@@ -82,6 +85,7 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce, onR
 
   const state = market && now ? marketState(market, now) : null;
   const tradable = state && perp?.status === 0 ? !state.resolved && !state.expired : false;
+  const open = positions.data?.filter((p) => !gone.includes(p.publicKey.toBase58())) ?? [];
 
   return (
     <Panel title="Your positions" right={ready ? <span className="text-[13px] text-faint">Refreshes every 30 s</span> : null}>
@@ -93,11 +97,11 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce, onR
         <div className="p-4">
           <Notice tone="short">{positions.error}</Notice>
         </div>
-      ) : !positions.data?.length ? (
+      ) : !open.length ? (
         <Empty>No open positions on this market. Open one from the ticket.</Empty>
       ) : (
         <ul className="divide-y divide-white/[0.06]">
-          {positions.data.map((pos) => {
+          {open.map((pos) => {
             const mk = market && now && perp && mm !== undefined ? markPosition(market, pos, now, mm, perp.twap) : null;
             const lev = pos.collateral > 0 ? (pos.collateral + pos.debt) / pos.collateral : 0;
             const id = pos.publicKey.toBase58();
