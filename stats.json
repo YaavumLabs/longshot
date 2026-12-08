@@ -1,21 +1,21 @@
 {
-  "updatedAt": "2026-12-08T04:36:58.348Z",
+  "updatedAt": "2026-12-08T04:51:44.133Z",
   "program": "FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja",
   "human": {
-    "users": 0,
-    "trades": 0,
-    "opens": 0,
-    "closes": 0,
+    "users": 1,
+    "trades": 2,
+    "opens": 1,
+    "closes": 1,
     "liquidations": 0,
     "settlements": 0,
-    "volume": 0,
-    "pmAmmFees": 0
+    "volume": 5.88,
+    "pmAmmFees": 0.12
   },
   "team": {
-    "wallets": 5,
-    "trades": 13,
-    "volume": 42.55,
-    "pmAmmFees": 0.86
+    "wallets": 4,
+    "trades": 11,
+    "volume": 36.67,
+    "pmAmmFees": 0.74
   },
   "bot": {
     "users": 2,
