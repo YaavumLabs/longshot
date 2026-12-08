@@ -29,7 +29,9 @@ pub struct ConfigParams {
     /// Max leverage for NEW positions per band (bps, 10_000 = 1x, 0 = close-only).
     pub taper_max_leverage_bps: [u16; 4],
     /// Maintenance margin per band (bps of position value). Rises toward expiry
-    /// so positions de-risk before the market jumps to 0 or 1.
+    /// so positions de-risk before the market jumps to 0 or 1. The last band is
+    /// 9_999: every position that still has a loan is liquidatable there, so no
+    /// loan is left when the market resolves.
     pub taper_maintenance_bps: [u16; 4],
     /// Share of the post-debt remainder paid to the liquidator.
     pub liq_bonus_bps: u16,
@@ -79,12 +81,13 @@ impl ConfigParams {
         Ok(())
     }
 
-    /// Starting values from the plan: 5x / 3x / 2x / close-only.
+    /// Starting values from the plan: 5x / 3x / 2x / close-only, and loans
+    /// repaid in the close-only band.
     pub fn starting_values() -> Self {
         Self {
             taper_time_left_bps: [5_000, 2_500, 1_000],
             taper_max_leverage_bps: [50_000, 30_000, 20_000, 0],
-            taper_maintenance_bps: [500, 800, 1_200, 2_000],
+            taper_maintenance_bps: [500, 800, 1_200, 9_999],
             liq_bonus_bps: 1_000,
             liq_max_slippage_bps: 1_500,
             twap_window_secs: 300,

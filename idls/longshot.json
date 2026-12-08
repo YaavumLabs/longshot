@@ -3954,7 +3954,9 @@
             "name": "taper_maintenance_bps",
             "docs": [
               "Maintenance margin per band (bps of position value). Rises toward expiry",
-              "so positions de-risk before the market jumps to 0 or 1."
+              "so positions de-risk before the market jumps to 0 or 1. The last band is",
+              "9_999: every position that still has a loan is liquidatable there, so no",
+              "loan is left when the market resolves."
             ],
             "type": {
               "array": [
