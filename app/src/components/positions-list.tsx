@@ -42,8 +42,19 @@ export function PositionsList({ perp, mm, repayFrom, listingReason, market, now,
   );
 
   const { refresh } = positions;
+  // A position was just opened from the ticket. The RPC can trail the transaction by several
+  // seconds, so look again a few times instead of waiting for the next 30 s poll, and say that the
+  // position is on its way while the list still reads empty.
+  const [expecting, setExpecting] = useState(false);
   useEffect(() => {
-    if (nonce > 0) refresh();
+    if (nonce === 0) return;
+    refresh();
+    const timers = [
+      setTimeout(() => setExpecting(true), 0),
+      ...[2_500, 6_000, 12_000].map((ms) => setTimeout(refresh, ms)),
+      setTimeout(() => setExpecting(false), 20_000),
+    ];
+    return () => timers.forEach(clearTimeout);
   }, [nonce, refresh]);
 
   const [busy, setBusy] = useState<string | null>(null);
@@ -101,7 +112,7 @@ export function PositionsList({ perp, mm, repayFrom, listingReason, market, now,
           <Notice tone="short">{positions.error}</Notice>
         </div>
       ) : !open.length ? (
-        <Empty>No open positions on this market. Open one from the ticket.</Empty>
+        <Empty>{expecting ? "Your new position shows here in a few seconds." : "No open positions on this market. Open one from the ticket."}</Empty>
       ) : (
         <ul className="divide-y divide-white/[0.06]">
           {open.map((pos) => {
