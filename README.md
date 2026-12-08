@@ -11,9 +11,10 @@ from the pm-AMM resolution.
 
 Try it in a minute, with nothing to install:
 
-1. Open the link. The app makes a wallet in your browser and funds it with 1,000 mUSDC and a little
-   SOL for fees.
-2. Pick a market, for example a "SOL > $K" rung on the next ladder.
+1. Open [longshot-odds.vercel.app/try](https://longshot-odds.vercel.app/try). The app makes a wallet
+   in your browser and funds it with 1,000 mUSDC and a little SOL for fees.
+2. You land on the ticket of a market that is open now. To pick another, for example a "SOL > $K"
+   rung on the next ladder, use the Markets page.
 3. Choose long or short and the leverage. The ticket shows the position size, the fees and the
    liquidation level before you open.
 4. Close it from "Your positions". If you keep it, its loan is repaid from the position in the last

@@ -73,7 +73,7 @@ export function Hero() {
         </p>
 
         <div className="ls-rise mt-9 flex flex-col items-center gap-3 sm:flex-row" style={{ "--i": 3 } as CSSProperties}>
-          <Cta href="/markets">Open a position</Cta>
+          <Cta href="/try">Open a position</Cta>
           <a href={GITHUB} target="_blank" rel="noreferrer" className="ls-btn ls-btn--ghost">
             <GithubIcon />
             <span>Read the code</span>
