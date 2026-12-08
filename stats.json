@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-08T14:01:35.151Z",
+  "updatedAt": "2026-12-08T14:46:39.954Z",
   "program": "FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja",
   "human": {
     "users": 0,
@@ -13,9 +13,9 @@
   },
   "team": {
     "wallets": 6,
-    "trades": 24,
-    "volume": 95.6,
-    "pmAmmFees": 1.93
+    "trades": 34,
+    "volume": 112.6,
+    "pmAmmFees": 2.27
   },
   "bot": {
     "users": 2,
