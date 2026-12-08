@@ -5,6 +5,8 @@
 real pm-AMM tokens, marked by a TWAP computed on-chain from the pm-AMM reserves, and settled
 from the pm-AMM resolution.
 
+**Live app (Solana devnet, play money): https://longshot-odds.vercel.app**
+
 > Built for the [Solana Perps & Prediction Markets Hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)
 > (main track + Best use of the pm-AMM). Devnet only, mock USDC.
 
@@ -105,7 +107,8 @@ expiry**; it does not pay if SOL only touches K and recovers.
 - Phoenix public REST (`perp-api.phoenix.trade`, read-only) for the SOL reference price.
 - UI libraries in the app: [Motion](https://motion.dev) (landing page scroll and hover animation, segmented
   controls), [Recharts](https://recharts.org) (SOL and odds charts), [NumberFlow](https://number-flow.barvian.me)
-  (animated numbers). The landing page sets its headlines in [Sora](https://fonts.google.com/specimen/Sora) (OFL).
+  (animated numbers). The landing page and the share card set their headlines in [Sora](https://fonts.google.com/specimen/Sora)
+  (OFL; the share card's copy and license are in `app/assets/fonts/`).
 
 Everything else in this repo was written during the hackathon (from Dec 7, 2026).
 

@@ -6,6 +6,7 @@ import { LandingNav } from "@/components/landing/nav";
 import { LandingShell } from "@/components/landing/shell";
 import { How, Statement } from "@/components/landing/story";
 
+const SHARE_ALT = "Longshot: go 2-5x long or short on pm-AMM prediction markets on Solana";
 const TITLE = "Longshot: leveraged trading on Solana prediction markets";
 const DESCRIPTION =
   "Go 2x to 5x long or short on pm-AMM odds on Solana devnet. Real YES and NO tokens, an on-chain TWAP mark, and a max loss of your collateral.";
@@ -17,8 +18,10 @@ export const metadata: Metadata = {
     type: "website",
     title: TITLE,
     description: "Long buys YES, short buys NO, at 2x to 5x on the Solana pm-AMM. Devnet only, mock USDC.",
+    // This page sets its own openGraph, which replaces the root one, so it names the share card itself.
+    images: [{ url: "/opengraph-image", width: 1200, height: 630, alt: SHARE_ALT }],
   },
-  twitter: { card: "summary_large_image" },
+  twitter: { card: "summary_large_image", images: ["/opengraph-image"] },
 };
 
 /** The Longshot landing page. Sections live in components/landing. */
