@@ -5,17 +5,23 @@
 //   node src/admin.cjs withdraw <usdc>      take free liquidity back out
 //   node src/admin.cjs list [pmMarket...]   list pm-AMM markets (default: markets.json)
 //   node src/admin.cjs pause|unpause        block / allow new positions
+//   node src/admin.cjs params [key=value…]  print the risk parameters, or change the ones named,
+//                                           e.g. params taperMaintenanceBps=500,800,1200,9999
 //   node src/admin.cjs status               print config, pool and markets
 require("./lib/env.cjs");
 const { PublicKey } = require("@solana/web3.js");
 const { BN } = require("@anchor-lang/core");
 const c = require("./lib/common.cjs");
 
-/** Starting values from the plan; tune on devnet. Mirrors ConfigParams::starting_values(). */
+/**
+ * Starting values from the plan; tune on devnet. Mirrors ConfigParams::starting_values().
+ * The last maintenance value is 99.99% on purpose: in the last band every position that still has
+ * a loan is liquidatable, so the keeper repays all loans before the market resolves.
+ */
 const STARTING_PARAMS = {
   taperTimeLeftBps: [5000, 2500, 1000],
   taperMaxLeverageBps: [50000, 30000, 20000, 0],
-  taperMaintenanceBps: [500, 800, 1200, 2000],
+  taperMaintenanceBps: [500, 800, 1200, 9999],
   liqBonusBps: 1000,
   liqMaxSlippageBps: 1500,
   twapWindowSecs: 300,
@@ -118,6 +124,31 @@ async function main() {
       console.log(`${cmd}d: ${c.solscanTx(sig)}`);
       break;
     }
+    case "params": {
+      const cfg = await program.account.config.fetch(ids.config);
+      const show = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, Array.isArray(v) ? v : Number(v.toString())]));
+      const next = { ...cfg.params };
+      for (const arg of rest) {
+        const [key, raw] = arg.split("=");
+        if (!(key in next) || !raw) throw new Error(`unknown parameter or missing value: ${arg}`);
+        const values = raw.split(",").map(Number);
+        const current = next[key];
+        const size = Array.isArray(current) ? current.length : 1;
+        if (values.length !== size || values.some((v) => !Number.isInteger(v) || v < 0)) {
+          throw new Error(`${key} takes ${size} whole number(s), comma-separated`);
+        }
+        next[key] = Array.isArray(current) ? values : BN.isBN(current) ? new BN(values[0]) : values[0];
+      }
+      console.log("on-chain:", JSON.stringify(show(cfg.params)));
+      if (!rest.length) break;
+      console.log("new:     ", JSON.stringify(show(next)));
+      const sig = await program.methods
+        .updateConfig(next, cfg.paused)
+        .accountsPartial({ admin, config: ids.config })
+        .rpc();
+      console.log(`params updated: ${c.solscanTx(sig)}`);
+      break;
+    }
     case "status": {
       const cfg = await program.account.config.fetch(ids.config);
       const pool = await program.account.pool.fetch(ids.pool);
@@ -133,7 +164,7 @@ async function main() {
       break;
     }
     default:
-      console.log("usage: admin.cjs init | seed <usdc> | withdraw <usdc> | list [pm...] | pause | unpause | status");
+      console.log("usage: admin.cjs init | seed <usdc> | withdraw <usdc> | list [pm...] | pause | unpause | params [key=value...] | status");
   }
 }
 

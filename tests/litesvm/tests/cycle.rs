@@ -226,3 +226,151 @@ fn partial_liquidation_when_the_full_sale_cannot_fill() {
     assert_eq!(env.perp().open_positions, 0);
     assert_eq!(env.perp().long_tokens, 0);
 }
+
+// ------------------------------------------- loans and the resolution jump
+//
+// At resolution a pm-AMM token jumps to 0 or 1. A position that still has a
+// loan then either wins (tokens pay 1 each, the loan is repaid) or loses (the
+// tokens pay 0 and the pool writes the loan off). So no loan may be left when
+// a market resolves: the last taper band sets maintenance to 99.99%, which
+// makes every position with a loan liquidatable there.
+
+/// Moves the clock to `left_bps` of the market's life before its end and
+/// refreshes the TWAP.
+fn go_to_time_left(env: &mut Env, left_bps: i64) {
+    let target = env.mkt.end_ts - MARKET_SECS * left_bps / 10_000;
+    env.advance(target - env.now);
+    env.update_twap().expect("update_twap");
+}
+
+/// One wallet opens a long and a short of the same size at the same leverage.
+/// Returns the wallet and its USDC balance before the two opens.
+fn open_pair(env: &mut Env, leverage_bps: u16) -> (solana_keypair::Keypair, u64) {
+    let trader = env.trader_with_usdc(100 * USDC);
+    let before = env.usdc_balance(&trader.pubkey());
+    env.open(&trader, 1, Side::Long, 10 * USDC, leverage_bps).expect("open long");
+    env.open(&trader, 2, Side::Short, 10 * USDC, leverage_bps).expect("open short");
+    (trader, before)
+}
+
+/// Resolves YES, settles the market and both positions. Returns the pair's
+/// profit (negative = loss) in raw USDC.
+fn settle_pair(env: &mut Env, trader: &solana_keypair::Keypair, before: u64) -> i64 {
+    env.resolve(PmSide::Yes).expect("resolve YES");
+    env.settle_market().expect("settle_market");
+    for id in [1, 2] {
+        env.settle_position(&trader.pubkey(), id).expect("settle_position");
+    }
+    env.usdc_balance(&trader.pubkey()) as i64 - before as i64
+}
+
+/// What the keeper does in the last band: sell only what repays the loan, at
+/// most half of the position per call. Returns the number of partial sales.
+fn repay_loan(env: &mut Env, keeper: &solana_keypair::Keypair, owner: &anchor_lang::prelude::Pubkey, id: u64) -> usize {
+    let mut calls = 0;
+    loop {
+        let pos = env.position(owner, id);
+        if pos.debt == 0 {
+            return calls;
+        }
+        let twap = env.perp().twap;
+        let price = if pos.side == longshot::constants::SIDE_LONG { twap } else { longshot::constants::PRICE_SCALE - twap };
+        // Tokens whose sale covers the loan after the 2% pm-AMM fee, plus 5% for price impact.
+        let want = (pos.debt as u128 * longshot::constants::PRICE_SCALE as u128 * 105 / 98 / price as u128) as u64;
+        env.liquidate_partial(keeper, owner, id, want.min(pos.tokens / 2)).expect("partial sale repays the loan");
+        calls += 1;
+        assert!(calls <= 4, "the loan is not repaid after 4 partial sales");
+    }
+}
+
+/// Why the last band's maintenance is 99.99%. With the first devnet setting
+/// (20%) a long and a short of the same size are never liquidated while the
+/// price stays near 50%. At resolution the winner is paid in full and the
+/// loser's loan is written off: a sure profit for the pair, paid by the pool.
+#[test]
+fn a_loan_held_to_resolution_is_paid_by_the_pool() {
+    for (leverage_bps, label) in [(X2, "2x"), (X3, "3x")] {
+        let mut env = Env::ready();
+        let mut first = env.config_state().params;
+        first.taper_maintenance_bps[3] = 2_000;
+        env.update_config(first).expect("first devnet setting");
+
+        let keeper = env.trader_with_usdc(USDC);
+        let (trader, before) = open_pair(&mut env, leverage_bps);
+        let owner = trader.pubkey();
+        let loan = env.position(&owner, 2).debt;
+
+        go_to_time_left(&mut env, 500);
+        for id in [1, 2] {
+            assert_err(env.liquidate(&keeper, &owner, id), "NotLiquidatable");
+        }
+        let profit = settle_pair(&mut env, &trader, before);
+        let pool = env.pool_state();
+        println!("{label} pair, 20% final maintenance: profit {profit} uUSDC on 20 USDC, pool bad debt {}", pool.bad_debt);
+        assert!(profit > 0, "the pair profits whichever side wins");
+        assert_eq!(pool.bad_debt, loan, "the pool loses the whole loan of the losing side");
+    }
+}
+
+/// With the last band at 99.99% the keeper repays every loan from the
+/// position's own tokens before the market resolves. What is left of each
+/// position is the trader's, with no loan on it, and settles as usual. The
+/// pair now loses the fees and the pool loses nothing.
+#[test]
+fn last_band_repays_every_loan_before_resolution() {
+    for (leverage_bps, label) in [(X2, "2x"), (X3, "3x")] {
+        let mut env = Env::ready();
+        assert_eq!(env.config_state().params.taper_maintenance_bps[3], 9_999);
+        let keeper = env.trader_with_usdc(USDC);
+        let (trader, before) = open_pair(&mut env, leverage_bps);
+        let owner = trader.pubkey();
+
+        // 20% of the market's life left: still the third band, nothing to do.
+        go_to_time_left(&mut env, 2_000);
+        let half = env.position(&owner, 1).tokens / 2;
+        assert_err(env.liquidate_partial(&keeper, &owner, 1, half), "NotLiquidatable");
+
+        // 5% left: the last band. Both loans are repaid from the positions.
+        go_to_time_left(&mut env, 500);
+        let tokens_before = [env.position(&owner, 1).tokens, env.position(&owner, 2).tokens];
+        let calls = [repay_loan(&mut env, &keeper, &owner, 1), repay_loan(&mut env, &keeper, &owner, 2)];
+        for (i, id) in [1u64, 2].into_iter().enumerate() {
+            let pos = env.position(&owner, id);
+            println!("{label} {}: {} partial sales, kept {} of {} tokens", if id == 1 { "long" } else { "short" }, calls[i], pos.tokens, tokens_before[i]);
+            assert_eq!(pos.debt, 0);
+            assert!(pos.tokens > 0, "the rest of the position stays with the trader");
+            assert_err(env.liquidate(&keeper, &owner, id), "NotLiquidatable");
+        }
+        assert_eq!(env.pool_state().total_borrowed, 0, "no loan is left when the market resolves");
+
+        let kept_long = env.position(&owner, 1).tokens;
+        let paid_before = env.usdc_balance(&owner);
+        let profit = settle_pair(&mut env, &trader, before);
+        assert_eq!(env.usdc_balance(&owner) - paid_before, kept_long, "the winning tokens that were kept pay 1 USDC each");
+        println!("{label} pair, 99.99% final maintenance: profit {profit} uUSDC on 20 USDC, pool bad debt {}", env.pool_state().bad_debt);
+        assert!(profit < 0, "the pair only pays fees");
+        assert_eq!(env.pool_state().bad_debt, 0);
+    }
+}
+
+/// The last band is permissionless like any liquidation: anyone may also sell
+/// a whole position that still has a loan there and take the bonus.
+#[test]
+fn a_position_with_a_loan_can_be_liquidated_in_full_in_the_last_band() {
+    let mut env = Env::ready();
+    let trader = env.trader_with_usdc(100 * USDC);
+    let keeper = env.trader_with_usdc(USDC);
+    let owner = trader.pubkey();
+    env.open(&trader, 1, Side::Long, 10 * USDC, X2).expect("open 2x long");
+    go_to_time_left(&mut env, 2_000);
+    assert_err(env.liquidate(&keeper, &owner, 1), "NotLiquidatable");
+
+    go_to_time_left(&mut env, 500);
+    let (owner_before, keeper_before) = (env.usdc_balance(&owner), env.usdc_balance(&keeper.pubkey()));
+    env.liquidate(&keeper, &owner, 1).expect("liquidate in the last band");
+    let (to_owner, bonus) = (env.usdc_balance(&owner) - owner_before, env.usdc_balance(&keeper.pubkey()) - keeper_before);
+    println!("2x long sold in full in the last band: owner gets {to_owner} uUSDC of 10 USDC collateral, liquidator {bonus}");
+    assert!(to_owner > 0 && bonus > 0 && bonus < to_owner);
+    assert_eq!(env.pool_state().total_borrowed, 0);
+    assert_eq!(env.pool_state().bad_debt, 0);
+}

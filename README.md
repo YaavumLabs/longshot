@@ -16,7 +16,8 @@ Try it in a minute, with nothing to install:
 2. Pick a market, for example a "SOL > $K" rung on the next ladder.
 3. Choose long or short and the leverage. The ticket shows the position size, the fees and the
    liquidation level before you open.
-4. Close it from "Your positions", or hold it until the market resolves.
+4. Close it from "Your positions". If you keep it, its loan is repaid from the position in the last
+   10% of the market's life, and what is left settles when the market resolves.
 
 > Built for the [Solana Perps & Prediction Markets Hackathon](https://hackathons.solana.com/hackathons/perps-and-prediction-markets)
 > (main track + Best use of the pm-AMM). Devnet only, mock USDC.
@@ -34,10 +35,11 @@ that exists.
 |---|---|
 | **Open** | The trader posts mUSDC collateral, picks long/short and 2-5x. The Longshot program borrows the rest from its lending pool and **CPIs into the pm-AMM `swap`**: longs buy YES, shorts buy NO. The tokens sit in program custody. |
 | **Mark** | `update_twap` (permissionless) reads the pm-AMM `Market` reserves and computes `P = Φ((y − x) / L_eff)` on-chain, folded into a time-weighted average. No price keeper, no off-chain oracle. Anyone can call it; the app calls it in the same transaction as an open when the mark is old. |
-| **Risk** | Open interest per side is capped to a share of the pm-AMM pool value `V(P) = L_eff · φ(u)` (half of it on devnet), and one position to a quarter of that cap. `V(P)` shrinks with `√(T − t)`. Max leverage tapers 5x → 3x → 2x → close-only as expiry nears, and maintenance margin rises with it. |
+| **Risk** | Open interest per side is capped to a share of the pm-AMM pool value `V(P) = L_eff · φ(u)` (half of it on devnet), and one position to a quarter of that cap. `V(P)` shrinks with `√(T − t)`. Max leverage tapers 5x → 3x → 2x → close-only as expiry nears, and maintenance margin rises with it (5% → 8% → 12%). |
 | **Close** | The program sells the tokens on the pm-AMM, repays the pool and sends the rest to the trader. |
 | **Liquidate** | Anyone can liquidate when equity at the TWAP is below maintenance. The sell must fill within a set distance of the TWAP value, so a liquidator cannot dump into a price they pushed. |
-| **Settle** | After the pm-AMM market resolves, `settle_market` redeems the winning tokens 1:1 (CPI `claim_winnings`) and `settle_position` pays each position. Nobody sets the final price. |
+| **Repay loans** | In the close-only band, the last 10% of a market's life, maintenance is 99.99%, so every position that still has a loan can be liquidated. The keeper sells only what repays the loan (`liquidate_partial`) and the rest of the tokens stay with the trader. No loan is left when the market resolves. |
+| **Settle** | After the pm-AMM market resolves, `settle_market` redeems the winning tokens 1:1 (CPI `claim_winnings`) and `settle_position` pays each position for the tokens it still holds. Nobody sets the final price. |
 
 Worked example: $100 at 5x long on a market at 40%. $500 notional, the pm-AMM takes its 2% fee,
 ~1,225 YES tokens, $400 borrowed. Liquidation at ≈34%. If the odds move to 50%, the tokens are
@@ -47,8 +49,8 @@ worth ~$612 against $400 of debt: about +$112 on $100 (≈ +$100 after the 2% ex
 **Costs are real:** the pm-AMM charges 2% on the USDC leg of every swap, so a 5x position pays
 about 10% of its collateral to open and again to close. The trade ticket shows this.
 
-**Naming note:** positions end when their market resolves, so technically these are dated
-futures that settle to 0 or 1, with a perp-style trading experience.
+**Naming note:** positions end when their market resolves, and their leverage ends a little
+earlier, so technically these are dated futures on the odds, with a perp-style trading experience.
 
 ## Why the pm-AMM
 
@@ -92,13 +94,33 @@ expiry**; it does not pay if SOL only touches K and recovers.
   A partial sells at most half and leaves at least 1 USDC of value, so no dust is left behind.
   If even a tenth cannot fill, the position waits for the price to recover or for settlement at
   expiry, which books any bad debt. A partial pays the liquidator a bonus only from proceeds
-  above the debt. Closes that leave debt unpaid must meet the same bound.
+  above the debt. Closes that leave debt unpaid must meet the same bound. The bound is 15% on
+  devnet, wider than the 5 to 12% maintenance margin, so a liquidation that fills at the edge of
+  it still leaves bad debt.
 - **Admin.** Only the program's upgrade authority can initialize it; the admin then sets risk
   parameters, lists markets and manages pool liquidity. Settlement payouts owed to positions are
   reserved in the pool and cannot be lent out or withdrawn.
-- **The pool takes the resolution jump.** If a market resolves against a position, the tokens go
-  to 0 and the pool loses the loan beyond the collateral. The taper and close-only window exist
-  to limit this.
+- **No loan is carried into resolution, as long as a keeper runs.** At resolution a token jumps
+  to 0 or 1. A position that still had a loan would be paid in full if it won and would leave its
+  loan with the pool if it lost, so a long and a short of the same size would be a sure profit
+  paid by the pool. We measured it: +46% for a 2x pair and +94% for a 3x pair
+  (`tests/litesvm`, with the 20% maintenance the last band had at first). The last band is now
+  99.99%, the keeper repays every loan there by selling part of the position, and the same pair
+  only pays fees. This needs a keeper online in the last 10% of each market and sales that fill
+  inside the slippage bound. A loan still open at resolution is lost by the pool if its side
+  loses.
+- **Loan repayment is a liquidation.** The program has no separate instruction for it. In the last
+  band anyone may also liquidate a whole position that still has a loan and take the 10% bonus on
+  what is left after the loan. Our keeper sells only what repays the loan, and falls back to a
+  full liquidation when a partial sale cannot do it (what would stay is worth less than 1 mUSDC,
+  or the sale does not fill). A repayment instruction with no bonus is the next change to the
+  program.
+- **A market that is never resolved locks its positions.** After the end time nothing can be
+  closed or liquidated, and settlement needs the pm-AMM resolution. If the creator never resolves
+  a market, its positions and the pool's loans on it stay locked. There is no void path yet.
+- **A close that leaves debt unpaid does not check the age of the TWAP.** `close_position` holds
+  such a fill to the liquidation bound against the TWAP, but unlike `liquidate` it does not
+  require a fresh TWAP. With an old mark the bound is weaker.
 - **Small markets take small positions.** Because of the caps above, a thinly seeded market can be
   too small for 5x at the 1 mUSDC minimum collateral. The ticket shows the largest size and
   leverage that fit, and starts from them.
@@ -110,7 +132,8 @@ expiry**; it does not pay if SOL only touches K and recovers.
 - **Fee SOL comes from a team wallet.** The pm-AMM faucet gives a new burner 1,000 mUSDC but sends
   devnet SOL only during events, and the public devnet airdrop is closed. The app's `/api/gas`
   route sends 0.02 devnet SOL from a team wallet to a burner that holds mUSDC and is short of SOL,
-  rate-limited per wallet and per IP. When that wallet is empty, new users cannot trade.
+  rate-limited per wallet and per IP. The limits are kept in memory per server instance, so they
+  reset on a redeploy. When that wallet is empty, new users cannot trade.
 - **Devnet only, mock USDC (mUSDC).** The pm-AMM program has the same address on mainnet; this
   project never uses mainnet.
 - **Leveraged event contracts raise regulatory questions** that would need answers before any
@@ -171,6 +194,20 @@ pnpm dev
 
 Program: [`FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja`](https://solscan.io/account/FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja?cluster=devnet) on devnet.
 
+The binary on devnet is not a verified build. It was deployed on Dec 7, 2026 at 13:18 UTC (slot
+530474887), after the last change to the program's code, and is 526,400 bytes with sha256
+`69b691a720f7d27bb3b473ffc53bb6c65e61fcddafab20d6c2e6ed471c347f30`:
+
+```bash
+solana program dump FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja longshot.so -u devnet
+sha256sum longshot.so
+LONGSHOT_SO=$PWD/longshot.so cargo test -p longshot-litesvm -- --test-threads=1   # the integration tests on that binary
+```
+
+The deploy build is `anchor build` (Anchor 1.2.2, Agave 4.1.2, see [docs/BUILD.md](docs/BUILD.md)).
+CI builds the same source with `cargo build-sbf --tools-version v1.54`, which gives a different
+file (559,592 bytes), so the two do not match byte for byte. The integration tests pass on both.
+
 | Item | State |
 |---|---|
 | Program compiles (host), math unit tests pass, incl. price check vs a live devnet market | Done |
@@ -182,6 +219,7 @@ Program: [`FRoD1VomMq7REawzX3e8UYfqdb3XPn8tF9bmQzFHzYja`](https://solscan.io/acc
 | App live at [longshot-odds.vercel.app](https://longshot-odds.vercel.app); from a fresh browser: burner, faucet, fee SOL, then open and close, long and short (table below) | Done |
 | End-to-end go/no-go (`bots/src/e2e.cjs`): 5x long → price pushed down → keeper liquidates | GO |
 | Ladder rungs resolved on schedule by the Phoenix rule and markets settled by the keeper | Done |
+| Loans repaid in the last band: a long and short pair held to resolution only pays fees (LiteSVM, on the devnet binary) | Done |
 | Keeper, resolver, fair-value vault and stats publisher running under `ops.cjs` | Running |
 
 Devnet transactions (compute units from the confirmed transactions; the limit is 1.4M per tx):

@@ -7,7 +7,7 @@ anchor build                      # or: cargo build-sbf --tools-version v1.54 --
 cargo test -p longshot-litesvm -- --nocapture --test-threads=1
 ```
 
-`LONGSHOT_SO=/path/to/longshot.so` overrides the default `target/deploy/longshot.so`. This crate does not build on native Windows (GNU toolchain); use WSL2.
+`LONGSHOT_SO=/path/to/longshot.so` overrides the default `target/deploy/longshot.so`, for example a `solana program dump` of the deployed program. On native Windows the crate builds with the MSVC toolchain, not with the GNU one.
 
 ## Fixtures
 

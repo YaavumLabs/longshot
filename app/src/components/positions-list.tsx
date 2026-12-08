@@ -6,7 +6,7 @@ import { usePolling } from "@/hooks/use-polling";
 import { closePosition, fetchPositions, settlePosition, type PerpMarket, type Position } from "@/lib/longshot/client";
 import { markPosition, minUsdcOutForClose } from "@/lib/longshot/math";
 import NumberFlow from "@number-flow/react";
-import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtUsdc, isSlippage } from "@/lib/format";
+import { errorMessage, fmtPct, fmtPrice, fmtSignedPct, fmtUsdc, fmtUtcDateTime, isSlippage } from "@/lib/format";
 import { fetchMarkets, marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { Notice, Panel } from "./ui";
 import { useWallet } from "./wallet-provider";
@@ -14,6 +14,8 @@ import { useWallet } from "./wallet-provider";
 interface Props {
   perp?: PerpMarket;
   mm?: number;
+  /** When the keeper starts repaying loans from the positions (unix seconds); null if it never does. */
+  repayFrom?: number | null;
   listingReason: string | null;
   market: MarketAccount | null;
   now: number | null;
@@ -23,7 +25,7 @@ interface Props {
   onRefresh?: () => void;
 }
 
-export function PositionsList({ perp, mm, listingReason, market, now, nonce, onRefresh }: Props) {
+export function PositionsList({ perp, mm, repayFrom, listingReason, market, now, nonce, onRefresh }: Props) {
   const wallet = useWallet();
   const owner = wallet.publicKey;
   const ready = Boolean(perp && owner);
@@ -106,6 +108,8 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce, onR
             const lev = pos.collateral > 0 ? (pos.collateral + pos.debt) / pos.collateral : 0;
             const id = pos.publicKey.toBase58();
             const up = mk ? mk.pnl >= 0 : true;
+            const hasLoan = pos.debt > 0;
+            const repaying = hasLoan && tradable && repayFrom != null && now !== null && now >= repayFrom;
             return (
               <li key={id} className="grid gap-4 px-5 py-5 sm:grid-cols-[1fr_auto] sm:items-center">
                 <div className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
@@ -119,14 +123,14 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce, onR
                     {fmtPrice(pos.entryPrice)} → {mk ? fmtPrice(mk.sideSpot) : "—"}
                   </Cell>
                   <Cell label="Liquidation (YES)">
-                    <span className={mk?.liquidatable ? "text-short" : ""}>{mk ? fmtPct(mk.liqProb) : "—"}</span>
+                    {!hasLoan ? "None" : repaying ? "Loan being repaid" : <span className={mk?.liquidatable ? "text-short" : ""}>{mk ? fmtPct(mk.liqProb) : "—"}</span>}
                   </Cell>
                   <Cell label={mk?.closeOut != null ? "PnL (if closed now)" : "Marked PnL"}>
                     <span className={up ? "text-long" : "text-short"}>
                       {mk ? <><NumberFlow value={mk.pnl / 1_000_000} locales="en-US" format={{ minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" }} /> ({fmtSignedPct(mk.pnlPct)})</> : "—"}
                     </span>
                   </Cell>
-                  <Cell label="Health (TWAP)">{mk ? (state?.expired || state?.resolved ? "Ended" : mk.liquidatable ? "Below maintenance" : "Meets maintenance") : "—"}</Cell>
+                  <Cell label="Health (TWAP)">{mk ? (state?.expired || state?.resolved ? "Ended" : !hasLoan ? "No loan" : repaying ? "Repaying loan" : mk.liquidatable ? "Below maintenance" : "Meets maintenance") : "—"}</Cell>
                   <Cell label="Tokens">{fmtUsdc(pos.tokens)}</Cell>
                   <Cell label="Debt">{fmtUsdc(pos.debt)}</Cell>
                   <Cell label="Account">
@@ -156,9 +160,17 @@ export function PositionsList({ perp, mm, listingReason, market, now, nonce, onR
                     </button>
                   ) : <span className="text-[13px] text-faint">{state ? "Awaiting settlement" : "Market data unavailable"}</span>}
                 </div>
-                {mk?.liquidatable && (
+                {repaying ? (
+                  <p className="text-[13px] leading-snug text-dim sm:col-span-2">
+                    This market is near its end, so this position&apos;s {fmtUsdc(pos.debt)} mUSDC loan is being repaid by selling part of it. What is left stays yours.
+                  </p>
+                ) : mk?.liquidatable ? (
                   <p className="text-[13px] text-short sm:col-span-2">Below maintenance: a keeper can liquidate this position.</p>
-                )}
+                ) : hasLoan && tradable && repayFrom != null ? (
+                  <p className="text-[13px] leading-snug text-faint sm:col-span-2">
+                    From {fmtUtcDateTime(repayFrom)} this position&apos;s loan is repaid by selling part of it.
+                  </p>
+                ) : null}
               </li>
             );
           })}

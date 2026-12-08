@@ -253,7 +253,7 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
             )}
           </Panel>
 
-          <PositionsList perp={perp} market={market} now={now} mm={band?.mm} listingReason={listingReason} nonce={nonce} onRefresh={onRefresh} />
+          <PositionsList perp={perp} market={market} now={now} mm={band?.mm} repayFrom={band?.repayFrom} listingReason={listingReason} nonce={nonce} onRefresh={onRefresh} />
 
           <Panel title="Market details">
             <div className="grid gap-x-10 px-5 py-4 md:grid-cols-2">
@@ -281,7 +281,8 @@ function MarketScreen({ pm, pubkey, prefill }: { pm: string; pubkey: PublicKey; 
                     <Row label="Pool borrowed" value={fmtUsdc(marketSnapshot.borrowed)} />
                     <Row label="TWAP (YES)" value={fmtPct(perp.twap, 2)} />
                     <Row label="Max leverage now" value={band?.maxLeverage ? `${band.maxLeverage}x` : "Close-only"} />
-                    <Row label="Maintenance margin" value={band ? fmtPct(band.mm) : "—"} />
+                    <Row label="Maintenance margin" value={band ? (band.repaying ? "Loans are repaid now" : fmtPct(band.mm)) : "—"} />
+                    {band?.repayFrom != null && !band.repaying && <Row label="Loans repaid from" value={fmtExpiry(band.repayFrom)} />}
                     <Row label="Status" value={perp.status === 1 ? "Settled" : "Active"} />
                   </>
                 )}

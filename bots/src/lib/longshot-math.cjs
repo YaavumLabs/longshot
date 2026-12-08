@@ -29,7 +29,28 @@ function positionHealth(position, perpMarket, params, now) {
   );
   const mm = params.taperMaintenanceBps[band];
   const value = tokenValue(position.tokens, sidePrice(position.side, perpMarket.twap));
-  return { band, mm, value, liquidatable: isLiquidatable(value, position.debt, mm) };
+  const liquidatable = isLiquidatable(value, position.debt, mm);
+  // Liquidatable only because the last band asks every loan back: at the band before it the
+  // position still met maintenance, so it has margin to spare.
+  const sound = liquidatable && band > 0 && !isLiquidatable(value, position.debt, params.taperMaintenanceBps[band - 1]);
+  return { band, mm, value, liquidatable, sound };
 }
 
-module.exports = { PRICE_SCALE, BPS, taperBand, sidePrice, tokenValue, isLiquidatable, positionHealth };
+/**
+ * Tokens to sell so that the proceeds repay the position's loan: the loan at the TWAP price, plus
+ * the 2% pm-AMM fee and 5% for price impact, and at most half of the position (the on-chain limit
+ * for one partial liquidation). Null when a partial sale cannot do it: there is no loan, or what
+ * would stay is worth less than the minimum collateral.
+ */
+function loanRepaySale(position, perpMarket, minCollateral) {
+  const tokens = big(position.tokens);
+  const debt = big(position.debt);
+  const price = sidePrice(position.side, perpMarket.twap);
+  if (debt === 0n || price === 0n) return null;
+  const want = (debt * PRICE_SCALE * 105n) / (98n * price);
+  const sell = want < tokens / 2n ? want : tokens / 2n;
+  if (sell === 0n || tokenValue(tokens - sell, price) < big(minCollateral)) return null;
+  return sell;
+}
+
+module.exports = { PRICE_SCALE, BPS, taperBand, sidePrice, tokenValue, isLiquidatable, positionHealth, loanRepaySale };

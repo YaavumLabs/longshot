@@ -46,6 +46,14 @@ export function shortAddr(a: string, n = 4): string {
   return a.length <= n * 2 + 1 ? a : `${a.slice(0, n)}…${a.slice(-n)}`;
 }
 
+/** Unix seconds → "Dec 8, 18:00 UTC". */
+export function fmtUtcDateTime(ts: number): string {
+  const d = new Date(ts * 1000);
+  const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  const time = d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+  return `${date}, ${time} UTC`;
+}
+
 /** 93784 → "1d 2h", 5400 → "1h 30m", 75 → "1m 15s". */
 export function fmtTimeLeft(secs: number | null | undefined): string {
   if (secs === null || secs === undefined || !Number.isFinite(secs)) return "—";

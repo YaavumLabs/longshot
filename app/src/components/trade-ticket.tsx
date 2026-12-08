@@ -23,7 +23,7 @@ import {
   type Side,
   type TicketQuote,
 } from "@/lib/longshot/math";
-import { RAW, errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtTimeLeft, fmtUsdc, isSlippage, rawError, toRawUsdc } from "@/lib/format";
+import { RAW, errorMessage, fmtPct, fmtPrice, fmtSignedUsdc, fmtTimeLeft, fmtUsdc, fmtUtcDateTime, isSlippage, rawError, toRawUsdc } from "@/lib/format";
 import { fetchMarkets, marketState } from "@/lib/pm-amm-kit/pm-amm-helpers";
 import { SOL_PER_TRADE } from "@/lib/gas";
 
@@ -380,9 +380,9 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
         {q && (
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-[16px] bg-white/[0.06] px-4 py-3">
-              <div className="label">{q.leverage}x if {token} wins</div>
+              <div className="label">{q.leverage}x if {token} wins{band?.repayFrom != null ? ", up to" : ""}</div>
               <div className="num mt-1 text-lg font-medium text-long">{fmtSignedUsdc(q.profitIfWin)}</div>
-              <div className="num text-[13px] text-faint">Liquidated at YES {fmtPct(q.liqProb)}</div>
+              <div className="num text-[13px] text-faint">{band?.repaying ? "Close-only now" : `Liquidated at YES ${fmtPct(q.liqProb)}`}</div>
             </div>
             <div className="rounded-[16px] bg-white/[0.03] px-4 py-3">
               <div className="label">1x, buying {token}</div>
@@ -418,8 +418,15 @@ export function TradeTicket({ pmMarket, market, now, snapshot, band, fair, unava
               <Row
                 label="Maintenance margin"
                 tooltip="Minimum share of position value that must remain as equity to avoid liquidation. It rises as expiry nears."
-                value={fmtPct(mm)}
+                value={band?.repaying ? "Loans are repaid now" : fmtPct(mm)}
               />
+              {band?.repayFrom != null && !band.repaying && (
+                <Row
+                  label="Loan repaid from"
+                  tooltip={`From this time the keeper sells part of the position to repay its loan, at the price then. What is left stays yours and pays 1 mUSDC per token if ${token} wins.`}
+                  value={fmtUtcDateTime(band.repayFrom)}
+                />
+              )}
             </>
           ) : (
             <p className="py-3 text-center text-[13px] text-faint">{quote.err ? quote.err : market ? "Enter collateral to get a quote." : "Loading market…"}</p>
